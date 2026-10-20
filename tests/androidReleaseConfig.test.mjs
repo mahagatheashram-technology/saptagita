@@ -11,7 +11,7 @@ const packageConfig = JSON.parse(
 );
 
 const expectedExpoPackages = {
-  expo: "~54.0.36",
+    expo: "~54.0.37",
   "expo-auth-session": "~7.0.11",
   "expo-font": "~14.0.12",
   "expo-linking": "~8.0.12",

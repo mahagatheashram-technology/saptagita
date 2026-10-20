@@ -72,7 +72,7 @@ export function GoogleSignInButton({
       const baseMessage = toMessage(error);
       const message =
         __DEV__ && baseMessage.toLowerCase().includes("redirect")
-          ? `${baseMessage}\n\nExpo Go callback:\n${redirectUrl}`
+          ? `${baseMessage}\n\nOAuth callback:\n${redirectUrl}`
           : baseMessage;
       console.error("[GoogleSignInButton] OAuth failed:", error);
       Alert.alert("Google sign-in failed", message);

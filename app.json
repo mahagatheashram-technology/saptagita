@@ -16,11 +16,7 @@
     "ios": {
       "bundleIdentifier": "com.mahagathe.saptagita",
       "supportsTablet": true,
-      "infoPlist": {
-        "UIBackgroundModes": [
-          "remote-notification"
-        ]
-      }
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.mahagathe.saptagita",
@@ -64,7 +60,9 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "./plugins/withAdiRegistration"
+      "./plugins/withAdiRegistration",
+      "./plugins/withLocalRemindersIOS",
+      "./plugins/withIOSSceneLifecycle"
     ],
     "experiments": {
       "typedRoutes": true

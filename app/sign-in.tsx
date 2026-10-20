@@ -5,6 +5,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -40,7 +41,11 @@ export default function SignInScreen() {
         behavior="padding"
         keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 24}
       >
-        <View className="flex-1 justify-center px-6">
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 24, paddingVertical: 24 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
 
           {/* Brand mark — same for both tabs */}
           <View className="items-center" style={{ marginBottom: 28, marginTop: -24 }}>
@@ -115,7 +120,7 @@ export default function SignInScreen() {
             {/* Email tab content */}
             {activeTab === "email" && <EmailSignIn />}
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
