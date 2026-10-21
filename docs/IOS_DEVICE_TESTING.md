@@ -23,14 +23,16 @@ Changes:
 
 Verified tools on this Mac: Xcode 27.0 (`27A266a`), iPhoneOS SDK 27.0, Node 22.18.0. CocoaPods 1.17.0 was installed with Homebrew (its bundled Ruby is 4.0.7). No usable simulator runtime is installed. Build output was placed on the external volume because the internal disk has limited free space.
 
-An existing Apple Development identity belongs to team `U28VACMAZ7` and expires October 5, 2027. Its presence does **not** establish usable provisioning. The only cached profile is for another app; it cannot sign Sapta Gita. A signed Xcode build actually failed with:
+An existing Apple Development identity belongs to team `U28VACMAZ7` and expires October 5, 2027. Initially only another app's profile was cached, and the first signed attempts failed with:
 
 ```
 No Accounts: Add a new account in Accounts settings.
 No profiles for 'com.mahagathe.saptagita' were found.
 ```
 
-The user must sign into **Xcode → Settings → Apple Accounts**, resolve any Apple security/account/agreement prompt themselves, and select an available team. A Personal Team can be attempted for direct device development after removing unused APNs; account status, bundle-ID availability, device/app limits, and provisioning still determine whether Apple permits it. Do not reuse another app's provisioning profile or change the release bundle ID silently. Personal Team installs require periodic re-signing; use the actual profile expiry printed by verification. Paid program enrollment is separately needed for store distribution. See [Apple membership comparison](https://developer.apple.com/support/compare-memberships/).
+**Resolved during the October 20 follow-up:** Xcode's Apple Accounts UI showed the existing Personal Team despite the CLI error. Opening this workspace, selecting the `saptagita` target → Signing & Capabilities → Team → **Nithin Sameer Yerramilli (Personal Team)** created the correct development profile, including the connected iPhone. The subsequent CLI build, signature verification, installation, and launch all succeeded. The existing signing certificate was used; no credentials were changed or agreements accepted.
+
+If setup is repeated on another Mac, the user signs into **Xcode → Settings → Apple Accounts** and resolves any Apple security/account/agreement prompt themselves. Select the team in the target's signing settings before retrying if the CLI cannot provision. Do not reuse another app's provisioning profile or change the release bundle ID silently. Personal Team installs require periodic re-signing: the verified profile expires **October 27, 2026 at 9:15:23 p.m. America/New_York** (`2026-10-28 01:15:23 UTC`). Rebuild/reinstall with a renewed profile when necessary. Paid program enrollment is separately needed for store distribution. See [Apple membership comparison](https://developer.apple.com/support/compare-memberships/).
 
 Xcode knows iPhone **Sam**, UDID `00008150-000855E60C07801C`, iPhone 17 Pro, iOS 27.2, paired with Developer Mode enabled. It was initially unavailable, then was confirmed connected over **wired USB** during this session. Keep it unlocked through pairing/install and accept Trust if prompted. If Developer Mode is disabled on another phone, enable it under Settings → Privacy & Security and follow the phone's restart prompts. Do not unpair or erase the phone to troubleshoot.
 
@@ -64,7 +66,7 @@ An unsigned app cannot be installed on an iPhone. This path checks compilation, 
 
 ## Sign, verify, install, and launch over USB
 
-After Xcode account access works:
+After selecting the available team in Xcode's target signing settings:
 
 ```sh
 xcrun devicectl list devices
@@ -87,7 +89,7 @@ For later JS iteration, `npm run ios -- --device "$IOS_DEVICE_ID"` builds Debug 
 
 ## Physical-device QA checklist
 
-All runtime items below remain **pending until installed and exercised**. Preserve this distinction from source review, unit tests, compilation, and CLI process launch. Record device/OS, build commit, timestamp, pass/fail, and reproduction steps. The current backend is production: **do not create QA users/communities, change bookmarks/profiles/progress, or run destructive flows against production under this task's no-production-data-change constraint**. Even sign-in can synchronize a user. Obtain an approved test environment/account/workflow before the mutation-dependent cases; do not deploy one as part of this task.
+**Installed and visibly launched on the physical iPhone in the October 20 follow-up.** The initial screenshot shows the rendered Google/Email sign-in screen. A subsequent capture after a cold launch with `saptagita://oauth-native-callback` shows an authenticated Today's Reading screen, Chapter 5 / Verse 18, with Devanagari text, translation, audio controls, progress/navigation, and tabs rendered. The app process remains running. The agent did not operate sign-in controls or enter credentials, so the authentication steps themselves were not observed; callback dispatch/relaunch is not a complete OAuth validation. Other runtime cases below remain pending unless explicitly checked. Record device/OS, build commit, timestamp, pass/fail, and reproduction steps. The current backend is production: **do not create QA users/communities, change bookmarks/profiles/progress, or run destructive flows against production under this task's no-production-data-change constraint**. Even sign-in can synchronize a user. Obtain an approved test environment/account/workflow before agent-driven mutation-dependent cases; do not deploy one as part of this task.
 
 - [ ] Install, cold launch, force quit/relaunch, unplug USB, restart phone; no Metro dependency or native/JS crash. Check scene reconnect and return from Settings.
 - [ ] Google browser OAuth completes at `saptagita://oauth-native-callback`; cancellation returns cleanly; failure is visible; session survives relaunch. Check callback while app is warm and from cold launch. Inspect allowed Clerk redirect configuration if rejected; do not change provider credentials implicitly.
@@ -112,16 +114,19 @@ All runtime items below remain **pending until installed and exercised**. Preser
 | `ios:build:usb -- --unsigned` | **Xcode `BUILD SUCCEEDED`** | Final scene adapter compiled; physical iPhoneOS ARM64 Release binary, not a JS export |
 | `ios:verify -- --unsigned` | Passed | Version 1.0.4 / build 1, minimum iOS 15.1, embedded JS, OAuth scheme, scene manifest, 11 parsable privacy manifests; app approximately 66 MiB |
 | USB discovery | Connected, wired, paired, Developer Mode enabled | iPhone 17 Pro / iOS 27.2 |
-| `ios:build:usb` signed retry with phone connected | **Failed, exit 65** | Xcode still reports No Accounts and no development profile for the app |
-| Signed entitlements / install / launch / interactive QA | **Not performed** | Blocked by Xcode account/provisioning; generated entitlements are empty, but that is not signed-entitlement proof |
+| `ios:build:usb` signed retry after selecting Personal Team in Xcode | **Xcode `BUILD SUCCEEDED`** | Development profile includes the exact connected phone; existing Apple Development identity used |
+| Actual signed entitlements / profile | **Passed** | Strict/deep code-signature verification; matching team/application ID, development profile, phone UDID membership, profile expiry, no APNs entitlement |
+| USB installation / launch | **Succeeded** | `devicectl` confirms version 1.0.4 / build 1 installed; process survives; screenshots show sign-in initially and Today's Reading subsequently |
+| Cold callback-URL launch / reading rendering | **Observed on device** | App survives relaunch with callback URL; subsequent screenshot shows authenticated reader and an unclipped Devanagari verse sample. Exact login steps were not observed |
+| Interactive feature QA | **Pending** | Full OAuth/email/cancellation, swiping/completion, Telugu and broader typography, audible playback/interruption, bookmarks/social/profile mutations, reminder delivery, unplugged/restart tests |
 | Dependency security policy | Failed | Separate release blocker described below |
 
-Build products remain at `/Volumes/NithinSameer/Personal/Mahagathe/sapta-gita-ios-build/DerivedData/Build/Products/Release-iphoneos/saptagita.app`. Local diagnostic logs are `/tmp/sapta-ios-build-final.log`, `/tmp/sapta-ios-signing-retry.log`, `/tmp/sapta-ios-tests-final.log`, `/tmp/sapta-ios-prepare.log`, and `/tmp/sapta-ios-audit.log` (temporary files; not committed).
+Build products remain at `/Volumes/NithinSameer/Personal/Mahagathe/sapta-gita-ios-build/DerivedData/Build/Products/Release-iphoneos/saptagita.app`. Signed verification is saved at `/Volumes/NithinSameer/Personal/Mahagathe/sapta-gita-ios-build/verification.json`; device screenshots are `/Volumes/NithinSameer/Personal/Mahagathe/sapta-gita-ios-build/first-device-launch.png` and `/Volumes/NithinSameer/Personal/Mahagathe/sapta-gita-ios-build/cold-callback-launch.png` (local evidence, not committed). The installed code comes from feature commit `00782e9`; this follow-up changes documentation only. The successful signed native build log is `/tmp/sapta-ios-personal-team-build.log`. Earlier diagnostics are `/tmp/sapta-ios-build-final.log`, `/tmp/sapta-ios-signing-retry.log`, `/tmp/sapta-ios-tests-final.log`, `/tmp/sapta-ios-prepare.log`, and `/tmp/sapta-ios-audit.log` (temporary files; not committed).
 
-**Immediate next step:** the user signs into Xcode Apple Accounts and resolves Apple's account update themselves. Then rerun the signed build with the team Xcode actually offers, verify signed entitlements/profile, install, launch, and inspect visible UI. The USB connection itself is no longer blocking. Runtime checklist items remain pending, including approved test-data access for flows that write to the backend.
+**Immediate device-install goal achieved.** Next is the physical feature checklist with approved test-data access for flows that write to the backend. Store enrollment/readiness remains separate. The installed app embeds its JavaScript/assets and does not require Metro or Expo Go.
 
 ## Deferred release work
 
-The point-in-time audit in the original checkout remains background context. Re-check Apple login/provider configuration, privacy/support entry points, social moderation, account deletion/provider revocation, store metadata, rights, distribution signing, and iPad scope before submission. No Apple sign-in capability was added for USB testing. No EAS iOS build, store submission, production backend deployment, merge to release, or production data mutation was performed.
+The point-in-time audit in the original checkout remains background context. Re-check Apple login/provider configuration, privacy/support entry points, social moderation, account deletion/provider revocation, store metadata, rights, distribution signing, and iPad scope before submission. No Apple sign-in capability was added for USB testing. No EAS iOS build, store submission, production backend deployment, or merge to release was performed. The agent did not operate app controls that mutate production data; independent user interactions on the phone were not audited.
 
 The dependency gate currently reports **1 critical, 33 high, 21 moderate, 1 low package findings**, with **29 unapproved critical/high advisories** after compatible Expo patch alignment. These are `npm audit --omit=dev`/the repository's policy classifications, not a demonstrated iOS runtime exploit assessment. Resolve and trace reachability separately before release; this local build does not claim readiness.
