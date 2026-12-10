@@ -10,6 +10,7 @@ const {
   leaveCommunity,
   transferOwnership,
 } = require("../convex/communities.ts");
+const { deleteAccount } = require("../convex/users.ts");
 
 const users = [
   {
@@ -78,6 +79,13 @@ function createContext({
     communities: communities.map((document) => ({ ...document })),
     communityMembers: memberships.map((document) => ({ ...document })),
     activeCommunity: activeCommunities.map((document) => ({ ...document })),
+    accountDeletionRequests: [],
+    readEvents: [],
+    dailySets: [],
+    streaks: [],
+    bookmarks: [],
+    bookmarkBuckets: [],
+    userState: [],
   };
 
   function findById(id) {
@@ -125,6 +133,11 @@ function createContext({
       const document = findById(id);
       assert.ok(document, `cannot patch missing document ${id}`);
       Object.assign(document, value);
+    },
+    insert: async (table, value) => {
+      const id = `${table}-${tables[table].length}`;
+      tables[table].push({ _id: id, ...value });
+      return id;
     },
     delete: async (id) => {
       for (const documents of Object.values(tables)) {
@@ -264,6 +277,62 @@ test("the old owner becomes an admin and can leave after transfer", async () => 
     false
   );
   assert.equal(ctx.tables.activeCommunity.length, 0);
+});
+
+async function createTransferredCommunity() {
+  const ctx = createContext({
+    memberships: [
+      membership("membership-owner", "user-owner", "owner"),
+      membership("membership-member", "user-member", "member"),
+    ],
+    activeCommunities: [
+      activeCommunity("active-owner", "user-owner"),
+      activeCommunity("active-member", "user-member"),
+    ],
+  });
+  await transferOwnership._handler(ctx, {
+    communityId: "community-1",
+    userId: "user-owner",
+    newOwnerUserId: "user-member",
+  });
+  return ctx;
+}
+
+test("deleting the founder's account preserves a community they transferred", async () => {
+  const ctx = await createTransferredCommunity();
+  const result = await deleteAccount._handler(ctx, {});
+
+  assert.equal(result.deleted, true);
+  assert.equal(result.counts.communities, 0);
+  assert.deepEqual(ctx.tables.communities, [community()]);
+  assert.deepEqual(ctx.tables.communityMembers, [
+    membership("membership-member", "user-member", "owner"),
+  ]);
+  assert.deepEqual(ctx.tables.activeCommunity, [
+    activeCommunity("active-member", "user-member"),
+  ]);
+});
+
+test("deleting the current owner's account removes a community they received", async () => {
+  const ctx = await createTransferredCommunity();
+  const result = await deleteAccount._handler(
+    {
+      ...ctx,
+      auth: {
+        getUserIdentity: async () => ({
+          subject: "clerk-member",
+          tokenIdentifier: "clerk|clerk-member",
+        }),
+      },
+    },
+    {}
+  );
+
+  assert.equal(result.deleted, true);
+  assert.equal(result.counts.communities, 1);
+  assert.deepEqual(ctx.tables.communities, []);
+  assert.deepEqual(ctx.tables.communityMembers, []);
+  assert.deepEqual(ctx.tables.activeCommunity, []);
 });
 
 test("community member listing rejects a non-member", async () => {
