@@ -1,23 +1,20 @@
 import { View, Text } from "react-native";
 import { sand, status } from "@/constants/Colors";
+import { getLocalDateString } from "@/convex/streakMath";
 
 interface ReadingCalendarProps {
   readDates: string[];
   perfectDates: string[];
+  frozenDates: string[];
   timezone?: string | null;
 }
 
-function formatDate(date: Date, timezone: string) {
-  return date.toLocaleDateString("en-CA", { timeZone: timezone });
-}
-
-function formatMonthLabel(date: Date, timezone: string) {
-  return date.toLocaleDateString("en-US", { month: "short", timeZone: timezone });
+function formatMonthLabel(date: Date) {
+  return date.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
 }
 
 const CELL_SIZE = 22;
 const CELL_GAP = 4;
-const LABEL_WIDTH = CELL_SIZE + CELL_GAP;
 const WEEKS_SHOWN = 12;
 
 // Reading-state encoding. These are intentionally NOT part of the app's warm
@@ -30,59 +27,60 @@ const WEEKS_SHOWN = 12;
 const PERFECT_GREEN = status.complete; // #16A34A
 const READ_YELLOW = status.partial; // #FACC15
 const MISSED_GREY = status.missed; // #CBD5E1
+const FROZEN_BLUE = status.frozen;
 const TODAY_RING = status.today; // #F97316
 
+const dayStates = {
+  perfect: { backgroundColor: PERFECT_GREEN, color: "#FFFFFF", label: "Perfect Day" },
+  read: { backgroundColor: READ_YELLOW, color: "#3D3000", label: "Started" },
+  frozen: { backgroundColor: FROZEN_BLUE, color: status.frozenInk, label: "Frozen" },
+  missed: { backgroundColor: MISSED_GREY, color: "#1F2937", label: "Missed" },
+  today: { backgroundColor: sand[50], color: "#1F2937", label: "Today" },
+  future: { backgroundColor: sand[50], color: "#1F2937", label: "Upcoming" },
+};
+
 // First day rendered by the 12-week grid (the Sunday WEEKS_SHOWN-1 weeks back).
-function getCalendarStartDate(): Date {
-  const today = new Date();
+function getCalendarStartDate(localToday: string): Date {
+  // Treat the local date as a calendar label so offsets never cross a DST hour.
+  const today = new Date(`${localToday}T00:00:00Z`);
   const startDate = new Date(today);
-  startDate.setDate(today.getDate() - ((WEEKS_SHOWN - 1) * 7 + today.getDay()));
+  const daysFromStart = (WEEKS_SHOWN - 1) * 7 + today.getUTCDay();
+  startDate.setUTCDate(today.getUTCDate() - daysFromStart);
   return startDate;
 }
 
-// Earliest local date (YYYY-MM-DD) visible on the calendar. Used to keep the
-// Profile "Perfect" stat counting the same window the grid paints.
+// Earliest local date (YYYY-MM-DD) visible on the calendar.
 export function getCalendarWindowStart(timezone?: string | null): string {
   const resolvedTimezone =
     timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  return formatDate(getCalendarStartDate(), resolvedTimezone);
+  const today = getLocalDateString(resolvedTimezone);
+  return getCalendarStartDate(today).toISOString().slice(0, 10);
 }
 
 export function ReadingCalendar({
   readDates,
   perfectDates,
+  frozenDates,
   timezone,
 }: ReadingCalendarProps) {
   const resolvedTimezone =
     timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const readSet = new Set(readDates);
   const perfectSet = new Set(perfectDates);
-  const today = new Date();
-  const todayString = formatDate(today, resolvedTimezone);
-  const startDate = getCalendarStartDate();
+  const frozenSet = new Set(frozenDates);
+  const todayString = getLocalDateString(resolvedTimezone);
+  const startDate = getCalendarStartDate(todayString);
 
   const weeks = Array.from({ length: WEEKS_SHOWN }, (_, weekIndex) => {
     return Array.from({ length: 7 }, (_, dayIndex) => {
       const date = new Date(startDate);
-      date.setDate(startDate.getDate() + weekIndex * 7 + dayIndex);
-      const localDate = formatDate(date, resolvedTimezone);
-      const isFuture = localDate > todayString;
-      const isPerfect = perfectSet.has(localDate);
-      const isRead = isPerfect || readSet.has(localDate);
-      return { localDate, isFuture, isRead, isPerfect, date };
+      date.setUTCDate(startDate.getUTCDate() + weekIndex * 7 + dayIndex);
+      const localDate = date.toISOString().slice(0, 10);
+      return { localDate, date };
     });
   });
 
-  const monthLabels = weeks.map((_, index) => {
-    const weekStartDate = new Date(startDate);
-    weekStartDate.setDate(startDate.getDate() + index * 7);
-    const label = formatMonthLabel(weekStartDate, resolvedTimezone);
-    if (index === 0) return label;
-    const previousWeekStart = new Date(startDate);
-    previousWeekStart.setDate(startDate.getDate() + (index - 1) * 7);
-    const previousLabel = formatMonthLabel(previousWeekStart, resolvedTimezone);
-    return label !== previousLabel ? label : "";
-  });
+  const monthLabels = weeks.map(([firstDay]) => formatMonthLabel(firstDay.date));
 
   return (
     <View className="bg-surface rounded-2xl p-4 shadow-sm">
@@ -93,85 +91,58 @@ export function ReadingCalendar({
         <Text className="text-xs text-textSecondary">Last 12 weeks</Text>
       </View>
 
-      <View style={{ alignSelf: "center" }}>
-        <View className="flex-row mb-2">
-          {monthLabels.map((label, index) => (
-            <Text
-              key={`month-${index}`}
-              className="text-[10px] text-textSecondary"
-              style={{ width: LABEL_WIDTH, textAlign: "center" }}
-            >
-              {label}
+      <View
+        className="flex-row self-center w-full"
+        style={{ maxWidth: WEEKS_SHOWN * CELL_SIZE + (WEEKS_SHOWN - 1) * CELL_GAP, gap: CELL_GAP }}
+      >
+        {weeks.map((week, weekIndex) => (
+          <View key={week[0].localDate} className="flex-1" style={{ gap: CELL_GAP, minWidth: 0 }}>
+            <Text className="mb-1 text-center text-[10px] text-textSecondary" numberOfLines={1}>
+              {monthLabels[weekIndex] !== monthLabels[weekIndex - 1]
+                ? monthLabels[weekIndex]
+                : " "}
             </Text>
-          ))}
-        </View>
+            {week.map((day) => {
+              const isToday = day.localDate === todayString;
+              const state =
+                day.localDate > todayString ? dayStates.future :
+                perfectSet.has(day.localDate) ? dayStates.perfect :
+                readSet.has(day.localDate) ? dayStates.read :
+                frozenSet.has(day.localDate) ? dayStates.frozen :
+                isToday ? dayStates.today : dayStates.missed;
 
-        <View className="flex-row">
-          {weeks.map((week, weekIndex) => (
-            <View key={`week-${weekIndex}`} style={{ marginRight: CELL_GAP }}>
-              {week.map((day, dayIndex) => {
-                const dayNumber = day.date.getDate();
-                const isToday = day.localDate === todayString;
-
-                const backgroundColor = day.isFuture
-                  ? sand[50]
-                  : day.isPerfect
-                  ? PERFECT_GREEN
-                  : day.isRead
-                  ? READ_YELLOW
-                  : MISSED_GREY;
-
-                const borderColor = isToday ? TODAY_RING : "transparent";
-                const textColor =
-                  day.isPerfect
-                    ? "#FFFFFF"
-                    : day.isRead
-                    ? "#3D3000"
-                    : "#1F2937";
-
-                return (
-                  <View
-                    key={`day-${weekIndex}-${dayIndex}`}
-                    accessibilityLabel={`${day.localDate} ${
-                      day.isPerfect
-                        ? "perfect"
-                        : day.isRead
-                        ? "read"
-                        : day.isFuture
-                        ? "upcoming"
-                        : "missed"
-                    }`}
-                    style={{ marginBottom: CELL_GAP }}
+              return (
+                <View
+                  key={day.localDate}
+                  accessible
+                  accessibilityLabel={`${day.localDate}, ${state.label}`}
+                  className="items-center justify-center"
+                  style={{
+                    aspectRatio: 1,
+                    borderRadius: 8,
+                    borderWidth: isToday ? 2 : 0,
+                    borderColor: TODAY_RING,
+                    backgroundColor: state.backgroundColor,
+                  }}
+                >
+                  <Text
+                    className="text-[10px] font-semibold"
+                    allowFontScaling={false}
+                    style={{ color: state.color }}
                   >
-                    <View
-                      className="items-center justify-center"
-                      style={{
-                        height: CELL_SIZE,
-                        width: CELL_SIZE,
-                        borderRadius: 8,
-                        borderWidth: isToday ? 2 : 1,
-                        borderColor,
-                        backgroundColor,
-                      }}
-                    >
-                      <Text
-                        className="text-[10px] font-semibold"
-                        style={{ color: textColor }}
-                      >
-                        {dayNumber}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-        </View>
+                    {day.date.getUTCDate()}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        ))}
       </View>
 
-      <View className="flex-row items-center mt-3" style={{ columnGap: 12 }}>
+      <View className="mt-3 flex-row flex-wrap items-center gap-x-3 gap-y-2">
         <LegendSwatch color={PERFECT_GREEN} label="All 7 read" />
         <LegendSwatch color={READ_YELLOW} label="Started" />
+        <LegendSwatch color={FROZEN_BLUE} label="Frozen" />
         <LegendSwatch color={MISSED_GREY} label="Missed" />
         <LegendSwatch color={TODAY_RING} label="Today" outlined />
       </View>
@@ -189,7 +160,7 @@ function LegendSwatch({
   outlined?: boolean;
 }) {
   return (
-    <View className="flex-row items-center mr-4">
+    <View className="flex-row items-center">
       <View
         style={{
           height: 14,

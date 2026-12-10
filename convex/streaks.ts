@@ -2,9 +2,19 @@ import { mutation, query, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import {
   calculateCompletionStreak,
+  getFreezeState,
+  getLastReadDate,
+  getLocalDateString,
+  getMissedReadingDays,
   getPreviousLocalDate,
+  recordFreezePerfectDay,
+  recordFreezeReadingDay,
+  shiftLocalDate,
 } from "./streakMath";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
 import { requireCurrentUser, requireOwnedUser } from "./auth";
+import { streakFreezeStateValidator, streakUpdateValidator } from "./validators";
 import {
   GLOBAL_STREAK_RANKING_METADATA_KEY,
   GLOBAL_STREAK_RANKING_MAX_NODE_SIZE,
@@ -12,12 +22,6 @@ import {
   insertRankedStreak,
   patchRankedStreak,
 } from "./streakRanking";
-
-const streakUpdateValidator = v.object({
-  currentStreak: v.number(),
-  longestStreak: v.number(),
-  isNewRecord: v.boolean(),
-});
 
 const leaderboardEntryValidator = v.object({
   userId: v.id("users"),
@@ -28,42 +32,23 @@ const leaderboardEntryValidator = v.object({
   rank: v.number(),
 });
 
-// Helper: Get today's date string in user's timezone with fallback to UTC if invalid
-function getTodayDateString(timezone: string): string {
-  const now = new Date();
-  try {
-    return now.toLocaleDateString("en-CA", { timeZone: timezone }); // YYYY-MM-DD
-  } catch {
-    return now.toLocaleDateString("en-CA", { timeZone: "UTC" });
-  }
-}
-
-async function getCompletionStats(ctx: any, userId: any) {
-  const completedSets = await ctx.db
+async function getCompletedSets(ctx: QueryCtx, userId: Id<"users">) {
+  return await ctx.db
     .query("dailySets")
-    .withIndex("byUserAndCompletedAt", (q: any) =>
+    .withIndex("byUserAndCompletedAt", (q) =>
       q.eq("userId", userId).gt("completedAt", 0),
     )
     .collect();
-
-  return {
-    completedSets,
-    stats: calculateCompletionStreak(
-      completedSets.map((set: any) => set.localDate)
-    ),
-  };
 }
 
 function getActiveCurrentStreak(
-  currentStreak: number,
-  lastReadLocalDate: string,
-  todayDate: string
+  streak: Doc<"streaks"> | null,
+  todayDate: string,
 ): number {
-  const yesterdayDate = getPreviousLocalDate(todayDate);
-  return lastReadLocalDate === todayDate ||
-    lastReadLocalDate === yesterdayDate
-    ? currentStreak
-    : 0;
+  const lastReadDate = getLastReadDate(streak);
+  if (!streak?.currentStreak || !lastReadDate) return 0;
+  const missedDays = getMissedReadingDays(lastReadDate, todayDate);
+  return missedDays <= getFreezeState(streak).balance ? streak.currentStreak : 0;
 }
 
 // Get user's streak data
@@ -85,18 +70,15 @@ export const getStreak = query({
       .query("streaks")
       .withIndex("byUser", (q) => q.eq("userId", args.userId))
       .first();
-    const todayDate = getTodayDateString(user?.timezone || "UTC");
-    const lastReadLocalDate =
-      streak?.lastReadLocalDate ?? streak?.lastCompletedLocalDate ?? "";
-    const currentStreak = getActiveCurrentStreak(
-      streak?.currentStreak ?? 0,
-      lastReadLocalDate,
-      todayDate
-    );
+    const todayDate = getLocalDateString(user.timezone);
+    const lastReadLocalDate = getLastReadDate(streak);
 
     return {
-      ...(streak ?? {}),
-      currentStreak,
+      _id: streak?._id,
+      _creationTime: streak?._creationTime,
+      userId: streak?.userId,
+      updatedAt: streak?.updatedAt,
+      currentStreak: getActiveCurrentStreak(streak, todayDate),
       longestStreak: streak?.longestStreak ?? 0,
       lastCompletedLocalDate: streak?.lastCompletedLocalDate ?? "",
       lastReadLocalDate,
@@ -111,54 +93,63 @@ export const getStreakStats = query({
     longestStreak: v.number(),
     perfectDays: v.number(),
     readDays: v.number(),
+    freezeState: streakFreezeStateValidator,
   }),
   handler: async (ctx, args) => {
     const user = await requireOwnedUser(ctx, args.userId);
-    const { completedSets } = await getCompletionStats(ctx, args.userId);
-    const todayDate = getTodayDateString(user?.timezone || "UTC");
+    const todayDate = getLocalDateString(user.timezone);
 
-    const [legacyReadEvents, sequenceReadEvents] = await Promise.all([
-      ctx.db
-        .query("readEvents")
-        .withIndex("by_user_kind", (q) =>
-          q.eq("userId", args.userId).eq("kind", undefined),
-        )
-        .collect(),
-      ctx.db
-        .query("readEvents")
-        .withIndex("by_user_kind", (q) =>
-          q.eq("userId", args.userId).eq("kind", "sequence"),
-        )
-        .collect(),
-    ]);
-    const readEvents = [...legacyReadEvents, ...sequenceReadEvents];
-
-    const readDailySetIds = Array.from(
-      new Set(readEvents.map((event: any) => String(event.dailySetId)))
+    const [completedSets, streak, legacyReadEvents, sequenceReadEvents] =
+      await Promise.all([
+        getCompletedSets(ctx, args.userId),
+        ctx.db
+          .query("streaks")
+          .withIndex("byUser", (q) => q.eq("userId", args.userId))
+          .first(),
+        ctx.db
+          .query("readEvents")
+          .withIndex("by_user_kind", (q) =>
+            q.eq("userId", args.userId).eq("kind", undefined),
+          )
+          .collect(),
+        ctx.db
+          .query("readEvents")
+          .withIndex("by_user_kind", (q) =>
+            q.eq("userId", args.userId).eq("kind", "sequence"),
+          )
+          .collect(),
+      ]);
+    const readDailySetIds = new Set(
+      [...legacyReadEvents, ...sequenceReadEvents].map((event) => event.dailySetId),
     );
-
     const readDailySets = await Promise.all(
-      readDailySetIds.map((id) => ctx.db.get(id as any))
+      Array.from(readDailySetIds, (id) => ctx.db.get(id)),
     );
-
-    const readDates = Array.from(new Set<string>(
-      readDailySets
-        .filter(Boolean)
-        .map((set: any) => set.localDate)
-    ));
-    const readStats = calculateCompletionStreak(readDates);
+    const readDates = [...new Set(
+      readDailySets.flatMap((set) => set ? [set.localDate] : []),
+    )];
+    const legacyStats = !streak ? calculateCompletionStreak(readDates) : null;
+    const yesterdayDate = getPreviousLocalDate(todayDate);
+    const legacyStreakIsActive =
+      legacyStats?.lastCompletedLocalDate === todayDate ||
+      legacyStats?.lastCompletedLocalDate === yesterdayDate;
+    const currentStreak = streak
+      ? getActiveCurrentStreak(streak, todayDate)
+      : legacyStreakIsActive ? legacyStats?.currentStreak ?? 0 : 0;
+    const freezeState = getFreezeState(streak);
+    const lastPerfectDate = streak?.lastCompletedLocalDate;
+    const perfectRunIsActive = lastPerfectDate === todayDate ||
+      lastPerfectDate === yesterdayDate;
 
     return {
-      currentStreak: getActiveCurrentStreak(
-        readStats.currentStreak,
-        readStats.lastCompletedLocalDate,
-        todayDate
-      ),
-      longestStreak: readStats.longestStreak,
-      perfectDays: new Set(
-        completedSets.map((set: any) => set.localDate)
-      ).size,
+      currentStreak,
+      longestStreak: streak?.longestStreak ?? legacyStats?.longestStreak ?? 0,
+      perfectDays: new Set(completedSets.map((set) => set.localDate)).size,
       readDays: readDates.length,
+      freezeState: {
+        ...freezeState,
+        perfectDaysTowardFreeze: perfectRunIsActive ? freezeState.perfectDaysTowardFreeze : 0,
+      },
     };
   },
 });
@@ -166,7 +157,11 @@ export const getStreakStats = query({
 // Start or continue the habit streak on the first sequence read of a local day.
 // This is constant-I/O; historical repair is handled by a paginated migration.
 export const updateStreakOnReadInternal = internalMutation({
-  args: { userId: v.id("users"), localDate: v.string() },
+  args: {
+    userId: v.id("users"),
+    localDate: v.string(),
+    dailySetId: v.id("dailySets"),
+  },
   returns: streakUpdateValidator,
   handler: async (ctx, args) => {
     if (!(await ctx.db.get(args.userId))) throw new Error("User not found");
@@ -175,12 +170,9 @@ export const updateStreakOnReadInternal = internalMutation({
       .query("streaks")
       .withIndex("byUser", (q) => q.eq("userId", args.userId))
       .first();
-    const previousReadDate =
-      streakRecord?.lastReadLocalDate ??
-      streakRecord?.lastCompletedLocalDate ??
-      "";
+    const previousReadDate = getLastReadDate(streakRecord);
 
-    if (streakRecord && previousReadDate === args.localDate) {
+    if (streakRecord && previousReadDate >= args.localDate) {
       return {
         currentStreak: streakRecord.currentStreak,
         longestStreak: streakRecord.longestStreak,
@@ -188,35 +180,48 @@ export const updateStreakOnReadInternal = internalMutation({
       };
     }
 
-    const currentStreak =
-      previousReadDate === getPreviousLocalDate(args.localDate)
-        ? (streakRecord?.currentStreak ?? 0) + 1
-        : 1;
+    const state = getFreezeState(streakRecord);
+    const activeStreak = getActiveCurrentStreak(streakRecord, args.localDate);
+    const freezesUsed = activeStreak > 0
+      ? getMissedReadingDays(previousReadDate, args.localDate)
+      : 0;
+    const freezeState = recordFreezeReadingDay(
+      state,
+      freezesUsed,
+      !streakRecord?.freezeState && state.balance === 0,
+    );
+    const currentStreak = activeStreak + 1;
     const longestStreak = Math.max(
       streakRecord?.longestStreak ?? 0,
       currentStreak,
     );
     const isNewRecord = longestStreak > (streakRecord?.longestStreak ?? 0);
 
+    const patch = {
+      currentStreak,
+      longestStreak,
+      lastReadLocalDate: args.localDate,
+      freezeState,
+      updatedAt: Date.now(),
+    };
     if (streakRecord) {
-      await patchRankedStreak(ctx, streakRecord, {
-        currentStreak,
-        longestStreak,
-        lastReadLocalDate: args.localDate,
-        updatedAt: Date.now(),
-      });
+      await patchRankedStreak(ctx, streakRecord, patch);
     } else {
       await insertRankedStreak(ctx, {
         userId: args.userId,
-        currentStreak,
-        longestStreak,
         lastCompletedLocalDate: "",
-        lastReadLocalDate: args.localDate,
-        updatedAt: Date.now(),
+        ...patch,
       });
     }
 
-    return { currentStreak, longestStreak, isNewRecord };
+    if (freezesUsed > 0) {
+      const frozenDates = Array.from({ length: freezesUsed }, (_, index) =>
+        shiftLocalDate(previousReadDate, index + 1),
+      );
+      await ctx.db.patch(args.dailySetId, { frozenDates });
+    }
+
+    return { currentStreak, longestStreak, isNewRecord, freezesUsed };
   },
 });
 
@@ -232,16 +237,33 @@ export const updateStreakOnCompletionInternal = internalMutation({
 
     const timezone = user.timezone || "UTC";
     // Anchor streak updates to the daily set's local date to avoid timezone drift
-    const completionLocalDate =
-      args.localDate ?? getTodayDateString(timezone);
+    const completionLocalDate = args.localDate ?? getLocalDateString(timezone);
     const streakRecord = await ctx.db
       .query("streaks")
       .withIndex("byUser", (q) => q.eq("userId", args.userId))
       .first();
 
+    if (streakRecord && completionLocalDate <= streakRecord.lastCompletedLocalDate) {
+      return {
+        currentStreak: streakRecord.currentStreak,
+        longestStreak: streakRecord.longestStreak,
+        isNewRecord: false,
+      };
+    }
+
+    const state = streakRecord
+      ? getFreezeState(streakRecord)
+      : recordFreezeReadingDay(getFreezeState(null), 0, true);
+    const { freezeState, bonusEarned } = recordFreezePerfectDay(
+      state,
+      streakRecord?.lastCompletedLocalDate ?? "",
+      completionLocalDate,
+    );
+
     if (streakRecord) {
       await patchRankedStreak(ctx, streakRecord, {
         lastCompletedLocalDate: completionLocalDate,
+        freezeState,
         updatedAt: Date.now(),
       });
     } else {
@@ -251,6 +273,7 @@ export const updateStreakOnCompletionInternal = internalMutation({
         longestStreak: 1,
         lastCompletedLocalDate: completionLocalDate,
         lastReadLocalDate: completionLocalDate,
+        freezeState,
         updatedAt: Date.now(),
       });
     }
@@ -259,6 +282,7 @@ export const updateStreakOnCompletionInternal = internalMutation({
       currentStreak: streakRecord?.currentStreak ?? 1,
       longestStreak: streakRecord?.longestStreak ?? 1,
       isNewRecord: false,
+      perfectBonusEarned: bonusEarned,
     };
   },
 });
@@ -276,22 +300,15 @@ export const checkAndUpdateStreak = mutation({
     const user = await requireOwnedUser(ctx, args.userId);
 
     const timezone = user.timezone || "UTC";
-    const todayDate = getTodayDateString(timezone);
+    const todayDate = getLocalDateString(timezone);
 
     const streakRecord = await ctx.db
       .query("streaks")
       .withIndex("byUser", (q) => q.eq("userId", args.userId))
       .first();
 
-    const lastReadLocalDate =
-      streakRecord?.lastReadLocalDate ??
-      streakRecord?.lastCompletedLocalDate ??
-      "";
-    const currentStreak = getActiveCurrentStreak(
-      streakRecord?.currentStreak ?? 0,
-      lastReadLocalDate,
-      todayDate
-    );
+    const lastReadLocalDate = getLastReadDate(streakRecord);
+    const currentStreak = getActiveCurrentStreak(streakRecord, todayDate);
     const needsReset =
       Boolean(streakRecord?.currentStreak) && currentStreak === 0;
 
@@ -620,28 +637,22 @@ export const getStreakSummary = query({
     const targetUser = await ctx.db.get(args.userId);
     if (!targetUser) return null;
 
-    const [streak, { completedSets }] = await Promise.all([
+    const [streak, completedSets] = await Promise.all([
       ctx.db
         .query("streaks")
         .withIndex("byUser", (q) => q.eq("userId", args.userId))
         .first(),
-      getCompletionStats(ctx, args.userId),
+      getCompletedSets(ctx, args.userId),
     ]);
-    const lastReadLocalDate =
-      streak?.lastReadLocalDate ?? streak?.lastCompletedLocalDate ?? "";
-
     return {
       displayName: targetUser.displayName ?? "Anonymous",
       avatarUrl: targetUser.avatarUrl ?? null,
       currentStreak: getActiveCurrentStreak(
-        streak?.currentStreak ?? 0,
-        lastReadLocalDate,
-        getTodayDateString(targetUser.timezone || "UTC"),
+        streak,
+        getLocalDateString(targetUser.timezone),
       ),
       longestStreak: streak?.longestStreak ?? 0,
-      perfectDays: new Set(
-        completedSets.map((set: any) => set.localDate),
-      ).size,
+      perfectDays: new Set(completedSets.map((set) => set.localDate)).size,
     };
   },
 });

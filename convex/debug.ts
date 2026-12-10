@@ -2,6 +2,7 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { patchRankedStreak } from "./streakRanking";
+import { streakFreezeStateValidator } from "./validators";
 
 const userValidator = v.object({
   _id: v.id("users"),
@@ -37,6 +38,7 @@ const streakValidator = v.object({
   longestStreak: v.number(),
   lastCompletedLocalDate: v.string(),
   lastReadLocalDate: v.optional(v.string()),
+  freezeState: v.optional(streakFreezeStateValidator),
   updatedAt: v.number(),
 });
 
@@ -268,7 +270,11 @@ export const forceCompleteToday = internalMutation({
       });
     }
 
-    // Update streak anchored to the set's local date to avoid misattribution across midnights
+    await ctx.runMutation(internal.streaks.updateStreakOnReadInternal, {
+      userId: args.userId,
+      localDate: dailySet.localDate,
+      dailySetId: dailySet._id,
+    });
     await ctx.runMutation(internal.streaks.updateStreakOnCompletionInternal, {
       userId: args.userId,
       localDate: dailySet.localDate,
@@ -342,6 +348,8 @@ export const resetUserProgress = internalMutation({
         currentStreak: 0,
         longestStreak: 0,
         lastCompletedLocalDate: "",
+        lastReadLocalDate: "",
+        freezeState: undefined,
         updatedAt: Date.now(),
       });
     }

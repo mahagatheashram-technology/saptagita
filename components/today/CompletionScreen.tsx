@@ -19,12 +19,16 @@ interface CompletionScreenProps {
   currentStreak: number;
   longestStreak: number;
   isNewRecord: boolean;
+  freezesUsed: number;
+  perfectBonusEarned: boolean;
 }
 
 export function CompletionScreen({
   currentStreak,
   longestStreak,
   isNewRecord,
+  freezesUsed,
+  perfectBonusEarned,
 }: CompletionScreenProps) {
   // Animation values
   const checkScale = useSharedValue(0);
@@ -108,7 +112,7 @@ export function CompletionScreen({
 
         <Animated.View style={textAnimatedStyle} className="items-center">
           <Text className="text-xl font-bold text-secondary mb-3">
-            Day Complete!
+            Perfect Day!
           </Text>
         </Animated.View>
 
@@ -138,6 +142,16 @@ export function CompletionScreen({
               Longest streak: {longestStreak} days
             </Text>
           </Animated.View>
+        )}
+        {freezesUsed > 0 && (
+          <Text className="mt-2 text-xs font-semibold text-sky-800">
+            Streak saved · {freezesUsed} {freezesUsed === 1 ? "freeze" : "freezes"} used
+          </Text>
+        )}
+        {perfectBonusEarned && (
+          <Text className="mt-2 text-sm font-semibold text-sky-800" accessibilityLiveRegion="polite">
+            3 Perfect Days in a row · 1 bonus freeze earned
+          </Text>
         )}
       </View>
 

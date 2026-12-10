@@ -1,9 +1,23 @@
 import { View, Text } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { status } from "@/constants/Colors";
+import {
+  PERFECT_DAYS_PER_FREEZE,
+  READING_DAYS_PER_FREEZE,
+  REGULAR_FREEZE_LIMIT,
+  TOTAL_FREEZE_LIMIT,
+} from "@/convex/streakMath";
 
 interface StreakStatsCardProps {
   currentStreak: number;
   longestStreak: number;
   perfectDays: number;
+  readDays?: number;
+  freezeState?: {
+    balance: number;
+    readingDaysTowardFreeze: number;
+    perfectDaysTowardFreeze: number;
+  };
 }
 
 // "Perfect" means the same thing as a green day on the Reading Calendar — all
@@ -60,6 +74,8 @@ export function StreakStatsCard({
   currentStreak,
   longestStreak,
   perfectDays,
+  readDays,
+  freezeState,
 }: StreakStatsCardProps) {
   return (
     <View className="bg-surface rounded-2xl p-4 shadow-sm">
@@ -78,6 +94,34 @@ export function StreakStatsCard({
           note="All-time"
         />
       </View>
+      {freezeState && (
+        <View className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3">
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
+            <View className="flex-row items-center gap-2">
+              <Ionicons name="snow-outline" size={18} color={status.frozenInk} />
+              <Text className="text-sm font-semibold text-secondary">Streak freezes</Text>
+            </View>
+            <Text className="text-sm font-bold text-sky-800" accessibilityLiveRegion="polite">
+              {freezeState.balance} available
+            </Text>
+          </View>
+          <Text className="mt-2 text-xs leading-5 text-slate-700">
+            {readDays === 0 && freezeState.balance === 0
+              ? "Read your first daily verse to get a free freeze."
+              : "Freezes apply automatically when you return and have enough to cover every missed day."}
+          </Text>
+          <View className="mt-2 gap-1 border-t border-sky-200 pt-2">
+            <Text className="text-xs leading-5 text-slate-700">
+              <Text className="font-semibold">{freezeState.readingDaysTowardFreeze}/{READING_DAYS_PER_FREEZE} reading days</Text>
+              {` · Earn a freeze up to a balance of ${REGULAR_FREEZE_LIMIT}`}
+            </Text>
+            <Text className="text-xs leading-5 text-slate-700">
+              <Text className="font-semibold">{freezeState.perfectDaysTowardFreeze}/{PERFECT_DAYS_PER_FREEZE} Perfect Days in a row</Text>
+              {` · Earn a bonus up to a balance of ${TOTAL_FREEZE_LIMIT}`}
+            </Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }

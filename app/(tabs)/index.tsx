@@ -58,7 +58,9 @@ export default function TodayScreen() {
     currentStreak,
     longestStreak,
     isNewRecord,
-  } = useTodayReading(userId);
+    freezesUsed,
+    perfectBonusEarned,
+  } = useTodayReading(userId, currentUser?.timezone);
 
   const frontier = currentIndex; // first unread verse
   const viewedVerse = verses[viewIndex] ?? null;
@@ -80,17 +82,10 @@ export default function TodayScreen() {
   const quickBookmark = useMutation(api.bookmarks.quickBookmark);
   const markGestureCoachSeen = useMutation(api.users.markTodayGestureCoachSeen);
   const updateScriptPreference = useMutation(api.users.updateScriptPreference);
-  const checkStreak = useMutation(api.streaks.checkAndUpdateStreak);
 
   useEffect(() => {
     clearBadge().catch(console.error);
   }, []);
-
-  useEffect(() => {
-    if (userId) {
-      checkStreak({ userId }).catch(console.error);
-    }
-  }, [userId, checkStreak]);
 
   useEffect(() => {
     if (userId) {
@@ -298,6 +293,8 @@ export default function TodayScreen() {
           currentStreak={currentStreak}
           longestStreak={longestStreak}
           isNewRecord={isNewRecord}
+          freezesUsed={freezesUsed}
+          perfectBonusEarned={perfectBonusEarned}
         />
       </SafeAreaView>
     );
@@ -322,6 +319,7 @@ export default function TodayScreen() {
         viewIndex={viewIndex}
         totalVerses={DAILY_VERSE_COUNT}
         streak={currentStreak}
+        freezesUsed={freezesUsed}
         scriptPreference={userState?.scriptPreference}
         onSeek={seek}
         onScriptChange={handleScriptPreferenceChange}

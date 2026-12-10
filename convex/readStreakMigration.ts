@@ -57,6 +57,8 @@ export const backfillReadDayStreaksPage = internalMutation({
             .withIndex("byUser", (q) => q.eq("userId", user._id))
             .first(),
         ]);
+      // The legacy reconstruction cannot account for streaks joined by freezes.
+      if (streakRecord?.freezeState) continue;
 
       const dailySetIds = Array.from(
         new Set(

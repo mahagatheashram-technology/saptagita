@@ -7,6 +7,7 @@ interface TodayHeaderProps {
   viewIndex: number; // verse currently on screen
   totalVerses: number;
   streak?: number;
+  freezesUsed?: number;
   scriptPreference?: ScriptPreference | null;
   onSeek?: (index: number) => void;
   onScriptChange?: (next: ScriptPreference) => void;
@@ -22,6 +23,7 @@ export function TodayHeader({
   viewIndex,
   totalVerses,
   streak = 0,
+  freezesUsed = 0,
   scriptPreference = "devanagari",
   onSeek,
   onScriptChange,
@@ -142,6 +144,11 @@ export function TodayHeader({
           );
         })}
       </View>
+      {freezesUsed > 0 && (
+        <Text className="mt-1 text-xs font-semibold text-sky-800" accessibilityLiveRegion="polite">
+          Streak saved · {freezesUsed} {freezesUsed === 1 ? "freeze" : "freezes"} used
+        </Text>
+      )}
     </View>
   );
 }

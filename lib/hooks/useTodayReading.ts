@@ -1,10 +1,19 @@
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useCallback, useEffect, useState } from "react";
+import { AppState } from "react-native";
+import { ConvexError } from "convex/values";
+import type { FunctionReturnType } from "convex/server";
 import { Id } from "@/convex/_generated/dataModel";
 import { reconcileDailyReminder } from "@/lib/notifications";
+import { getLocalDateString } from "@/convex/streakMath";
 
-export function useTodayReading(userId: Id<"users"> | null) {
+type TodayReading = FunctionReturnType<typeof api.dailySets.getTodaySet> & {
+  freezesUsed: number;
+  perfectBonusEarned: boolean;
+};
+
+export function useTodayReading(userId: Id<"users"> | null, timezone = "UTC") {
   const [isInitialized, setIsInitialized] = useState(false);
   const [streakInfo, setStreakInfo] = useState<{
     currentStreak: number;
@@ -18,6 +27,7 @@ export function useTodayReading(userId: Id<"users"> | null) {
   
   const getTodaySet = useMutation(api.dailySets.getTodaySet);
   const markVerseRead = useMutation(api.dailySets.markVerseRead);
+  const checkStreak = useMutation(api.streaks.checkAndUpdateStreak);
   const userState = useQuery(
     api.users.getUserState,
     userId ? { userId } : "skip"
@@ -29,14 +39,15 @@ export function useTodayReading(userId: Id<"users"> | null) {
     userId ? { userId } : "skip"
   );
   
-  const [todayData, setTodayData] = useState<{
-    dailySet: any;
-    verses: any[];
-    readVerseIds: Id<"verses">[];
-    isComplete: boolean;
-  } | null>(null);
+  const [todayData, setTodayData] = useState<TodayReading | null>(null);
 
-  // Sync streak info from server query (resets record flag)
+  const refreshToday = useCallback(() => {
+    setIsInitialized(false);
+    setTodayData(null);
+    setStreakInfo((prev) => ({ ...prev, isNewRecord: false }));
+  }, []);
+
+  // Keep the record celebration for the rest of today's set.
   useEffect(() => {
     if (streak) {
       setStreakInfo((prev) => ({
@@ -61,26 +72,51 @@ export function useTodayReading(userId: Id<"users"> | null) {
     }
 
     if (!isInitialized) {
+      let active = true;
       getTodaySet({ userId })
         .then((data) => {
-          setTodayData(data);
+          if (!active) return;
+          setTodayData({
+            ...data,
+            freezesUsed: data.dailySet?.frozenDates?.length ?? 0,
+            perfectBonusEarned: false,
+          });
           setIsInitialized(true);
           setStreakInfo((prev) => ({ ...prev, isNewRecord: false }));
         })
         .catch((error) => {
           console.error("Failed to get today set:", error);
         });
+      checkStreak({ userId }).catch(console.error);
+      return () => {
+        active = false;
+      };
     }
-  }, [userId, isInitialized, getTodaySet]);
+  }, [userId, isInitialized, getTodaySet, checkStreak]);
 
   useEffect(() => {
     if (!userId || !userState) return;
     if (isInitialized && !userState.currentDailySetId) {
-      setIsInitialized(false);
-      setTodayData(null);
-      setStreakInfo((prev) => ({ ...prev, isNewRecord: false }));
+      refreshToday();
     }
-  }, [userId, userState?.currentDailySetId, isInitialized]);
+  }, [userId, userState?.currentDailySetId, isInitialized, refreshToday]);
+
+  const localDate = todayData?.dailySet?.localDate;
+  useEffect(() => {
+    if (!localDate) return;
+    const checkDate = () => {
+      if (getLocalDateString(timezone) !== localDate) refreshToday();
+    };
+    checkDate();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") checkDate();
+    });
+    const timer = setInterval(checkDate, 60_000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, [localDate, timezone, refreshToday]);
 
   // Calculate current index based on read verses
   const currentIndex = todayData?.readVerseIds.length ?? 0;
@@ -104,22 +140,24 @@ export function useTodayReading(userId: Id<"users"> | null) {
         return;
       }
 
-      // Update local state
+      const streakUpdate = result.streakUpdate;
       setTodayData((prev) => {
-        if (!prev) return prev;
+        if (!prev || prev.dailySet?._id !== todayData.dailySet?._id) return prev;
         return {
           ...prev,
           readVerseIds: [...prev.readVerseIds, verseToMark._id],
           isComplete: result.isComplete,
+          freezesUsed: streakUpdate?.freezesUsed ?? prev.freezesUsed,
+          perfectBonusEarned: streakUpdate?.perfectBonusEarned ?? prev.perfectBonusEarned,
         };
       });
 
-      if (result?.streakUpdate) {
-        setStreakInfo({
-          currentStreak: result.streakUpdate.currentStreak,
-          longestStreak: result.streakUpdate.longestStreak,
-          isNewRecord: result.streakUpdate.isNewRecord,
-        });
+      if (streakUpdate) {
+        setStreakInfo((prev) => ({
+          currentStreak: streakUpdate.currentStreak,
+          longestStreak: streakUpdate.longestStreak,
+          isNewRecord: prev.isNewRecord || streakUpdate.isNewRecord,
+        }));
       }
 
       if (result?.isComplete) {
@@ -130,9 +168,13 @@ export function useTodayReading(userId: Id<"users"> | null) {
         });
       }
     } catch (error) {
+      if (error instanceof ConvexError && error.data === "DAILY_SET_EXPIRED") {
+        refreshToday();
+        return;
+      }
       console.error("Failed to mark verse as read:", error);
     }
-  }, [userId, todayData, currentIndex, markVerseRead]);
+  }, [userId, todayData, currentIndex, markVerseRead, refreshToday]);
 
   return {
     verses: todayData?.verses ?? [],
@@ -144,5 +186,7 @@ export function useTodayReading(userId: Id<"users"> | null) {
     currentStreak: streakInfo.currentStreak,
     longestStreak: streakInfo.longestStreak,
     isNewRecord: streakInfo.isNewRecord,
+    freezesUsed: todayData?.freezesUsed ?? 0,
+    perfectBonusEarned: todayData?.perfectBonusEarned ?? false,
   };
 }

@@ -48,6 +48,8 @@ export const status = {
   complete: '#16A34A',
   partial: '#FACC15',
   missed: '#CBD5E1',
+  frozen: '#BAE6FD',
+  frozenInk: '#075985',
   today: '#F97316',
 } as const;
 

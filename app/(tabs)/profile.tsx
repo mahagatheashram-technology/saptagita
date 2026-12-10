@@ -234,6 +234,8 @@ export default function ProfileScreen() {
           currentStreak={streakStats?.currentStreak ?? 0}
           longestStreak={streakStats?.longestStreak ?? 0}
           perfectDays={perfectDays}
+          readDays={streakStats?.readDays}
+          freezeState={streakStats?.freezeState}
         />
 
         <View className="h-4" />
@@ -241,6 +243,7 @@ export default function ProfileScreen() {
         <ReadingCalendar
           readDates={readingHistory?.readDates ?? []}
           perfectDates={readingHistory?.perfectDates ?? []}
+          frozenDates={readingHistory?.frozenDates ?? []}
           timezone={user.timezone}
         />
 

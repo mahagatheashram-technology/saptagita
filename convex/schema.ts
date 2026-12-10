@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { streakFreezeStateValidator } from "./validators";
 
 export default defineSchema({
   verses: defineTable({
@@ -64,6 +65,8 @@ export default defineSchema({
     verseIds: v.array(v.id("verses")),
     createdAt: v.number(),
     completedAt: v.union(v.number(), v.null()),
+    // Up to four missed dates covered when the reader returned to this set.
+    frozenDates: v.optional(v.array(v.string())),
   })
     .index("byUser", ["userId"])
     .index("byUserAndDate", ["userId", "localDate"])
@@ -86,6 +89,7 @@ export default defineSchema({
     longestStreak: v.number(),
     lastCompletedLocalDate: v.string(), // YYYY-MM-DD format
     lastReadLocalDate: v.optional(v.string()),
+    freezeState: v.optional(streakFreezeStateValidator),
     updatedAt: v.number(),
   })
     .index("byUser", ["userId"])
