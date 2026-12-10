@@ -3,6 +3,7 @@ import { ConvexError, v } from "convex/values";
 import {
   assertIdentitySubject,
   isLegacyAlphaAuthEnabled,
+  requireCurrentUser,
   requireIdentity,
   requireOwnedUser,
 } from "./auth";
@@ -15,6 +16,10 @@ import { deleteRankedStreak, insertRankedStreak } from "./streakRanking";
 import { decrementDailyReaderCount } from "./dailyReaders";
 
 export const ACCOUNT_DELETION_PENDING_ERROR = "ACCOUNT_DELETION_PENDING";
+
+function containsEmailAddress(value: string): boolean {
+  return /[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/i.test(value);
+}
 
 async function hashAuthId(authId: string): Promise<string> {
   const bytes = new TextEncoder().encode(authId);
@@ -245,6 +250,63 @@ export const getUserState = query({
   },
 });
 
+export const searchUsersByDisplayName = query({
+  args: { query: v.string() },
+  returns: v.array(
+    v.object({
+      userId: v.id("users"),
+      displayName: v.string(),
+      avatarUrl: v.union(v.string(), v.null()),
+      currentStreak: v.number(),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const currentUser = await requireCurrentUser(ctx);
+    const searchQuery = args.query.trim();
+
+    // Short or email-shaped input must never enumerate users or reveal whether
+    // an email identity has an account.
+    if (searchQuery.length < 3 || containsEmailAddress(searchQuery)) {
+      return [];
+    }
+
+    const users = await ctx.db
+      .query("users")
+      .withSearchIndex("search_display_name", (q) =>
+        q.search("displayName", searchQuery)
+      )
+      .filter((q) =>
+        q.and(
+          q.neq(q.field("discoverable"), false),
+          q.neq(q.field("_id"), currentUser._id)
+        )
+      )
+      .take(10);
+
+    // A display name that itself contains an email address is not safe to
+    // expose, even though email is not part of the search index or response.
+    const safeUsers = users.filter(
+      (user) => !containsEmailAddress(user.displayName)
+    );
+
+    return await Promise.all(
+      safeUsers.map(async (user) => {
+        const streak = await ctx.db
+          .query("streaks")
+          .withIndex("byUser", (q) => q.eq("userId", user._id))
+          .first();
+
+        return {
+          userId: user._id,
+          displayName: user.displayName,
+          avatarUrl: user.avatarUrl || null,
+          currentStreak: streak?.currentStreak ?? 0,
+        };
+      })
+    );
+  },
+});
+
 export const markTodayGestureCoachSeen = mutation({
   args: { userId: v.id("users") },
   returns: v.object({ todayGestureCoachSeenAt: v.number() }),
@@ -357,6 +419,17 @@ export const updateDisplayName = mutation({
   },
 });
 
+export const updateDiscoverability = mutation({
+  args: { userId: v.id("users"), discoverable: v.boolean() },
+  returns: v.object({ discoverable: v.boolean() }),
+  handler: async (ctx, args) => {
+    await requireOwnedUser(ctx, args.userId);
+
+    await ctx.db.patch(args.userId, { discoverable: args.discoverable });
+    return { discoverable: args.discoverable };
+  },
+});
+
 export const deleteAccount = mutation({
   args: {},
   returns: v.object({
@@ -421,46 +494,48 @@ export const deleteAccount = mutation({
     const userId = user._id;
     const counts = { ...zeroCounts };
 
-    const allCommunities = await ctx.db.query("communities").collect();
-    const ownedCommunities = allCommunities.filter(
-      (community) => String(community.createdBy) === String(userId)
+    const userMemberships = await ctx.db
+      .query("communityMembers")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect();
+
+    // A transfer changes the owner membership and retains the original creator.
+    const ownedCommunityIds = new Set(
+      userMemberships
+        .filter((membership) => membership.role === "owner")
+        .map((membership) => membership.communityId)
     );
-    const ownedCommunityIdSet = new Set(
-      ownedCommunities.map((community) => String(community._id))
+    const ownedCommunityDocs = await Promise.all(
+      Array.from(ownedCommunityIds, (communityId) => ctx.db.get(communityId))
     );
+    const ownedCommunities = ownedCommunityDocs.filter((community) => community !== null);
 
     // Remove active community records for this user and for users currently set
     // to communities owned by this user.
-    const activeByUser = await ctx.db
-      .query("activeCommunity")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect();
-    const allActiveCommunity = await ctx.db.query("activeCommunity").collect();
-    const activeOwnedCommunity = allActiveCommunity.filter((active) =>
-      ownedCommunityIdSet.has(String(active.communityId))
+    const [activeByUser, activeByOwnedCommunity] = await Promise.all([
+      ctx.db
+        .query("activeCommunity")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .collect(),
+      Promise.all(
+        ownedCommunities.map((community) => ctx.db
+          .query("activeCommunity")
+          .withIndex("by_community", (q) => q.eq("communityId", community._id))
+          .collect()
+        )
+      ),
+    ]);
+    const activeIds = new Set(
+      [...activeByUser, ...activeByOwnedCommunity.flat()].map((active) => active._id)
     );
-    const activeDocsById = new Map<string, (typeof activeByUser)[number]["_id"]>();
-    for (const activeDoc of [...activeByUser, ...activeOwnedCommunity]) {
-      activeDocsById.set(String(activeDoc._id), activeDoc._id);
-    }
-    for (const activeId of activeDocsById.values()) {
+    for (const activeId of activeIds) {
       await ctx.db.delete(activeId);
       counts.activeCommunity += 1;
     }
 
     // Remove all memberships for this user and all memberships in communities
     // owned by this user.
-    const userMemberships = await ctx.db
-      .query("communityMembers")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect();
-    const membershipIdsToDelete = new Map<
-      string,
-      (typeof userMemberships)[number]["_id"]
-    >();
-    for (const membership of userMemberships) {
-      membershipIdsToDelete.set(String(membership._id), membership._id);
-    }
+    const membershipIdsToDelete = new Set(userMemberships.map((membership) => membership._id));
 
     for (const community of ownedCommunities) {
       const memberships = await ctx.db
@@ -468,11 +543,11 @@ export const deleteAccount = mutation({
         .withIndex("by_community", (q) => q.eq("communityId", community._id))
         .collect();
       for (const membership of memberships) {
-        membershipIdsToDelete.set(String(membership._id), membership._id);
+        membershipIdsToDelete.add(membership._id);
       }
     }
 
-    for (const membershipId of membershipIdsToDelete.values()) {
+    for (const membershipId of membershipIdsToDelete) {
       await ctx.db.delete(membershipId);
       counts.communityMembers += 1;
     }
