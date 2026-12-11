@@ -10,6 +10,7 @@ import {
   SaveSnackbar,
   GestureCoachOverlay,
   CompletionScreen,
+  RestoreWelcomeBanner,
 } from "@/components/today";
 import { useTodayReading } from "@/lib/hooks/useTodayReading";
 import { impact } from "@/lib/haptics";
@@ -58,7 +59,7 @@ export default function TodayScreen() {
     currentStreak,
     longestStreak,
     isNewRecord,
-    freezesUsed,
+    restoredDates,
     perfectBonusEarned,
   } = useTodayReading(userId, currentUser?.timezone);
 
@@ -293,7 +294,7 @@ export default function TodayScreen() {
           currentStreak={currentStreak}
           longestStreak={longestStreak}
           isNewRecord={isNewRecord}
-          freezesUsed={freezesUsed}
+          restoredDates={restoredDates}
           perfectBonusEarned={perfectBonusEarned}
         />
       </SafeAreaView>
@@ -319,11 +320,16 @@ export default function TodayScreen() {
         viewIndex={viewIndex}
         totalVerses={DAILY_VERSE_COUNT}
         streak={currentStreak}
-        freezesUsed={freezesUsed}
         scriptPreference={userState?.scriptPreference}
         onSeek={seek}
         onScriptChange={handleScriptPreferenceChange}
       />
+
+      {/* Restores apply on the first verse of a return; welcome the reader
+          back only until they move on to the next verse. */}
+      {frontier === 1 && (
+        <RestoreWelcomeBanner restoredDates={restoredDates} streak={currentStreak} />
+      )}
 
       <View
         className="flex-1 px-5"

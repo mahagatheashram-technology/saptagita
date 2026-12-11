@@ -48,6 +48,16 @@ module.exports = {
           missed: '#CBD5E1',
           today: '#F97316',
         },
+
+        // Streak Restore accent (lighter brand ink). Mirrors `restore` in
+        // constants/Colors.ts.
+        restore: {
+          DEFAULT: '#2C4A7A',
+          strong: '#1A365D',
+          tint: '#EEF2F8',
+          border: '#D3DCEA',
+          icon: '#DCE4F1',
+        },
       },
     },
   },

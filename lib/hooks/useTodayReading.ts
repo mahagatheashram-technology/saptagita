@@ -7,11 +7,15 @@ import type { FunctionReturnType } from "convex/server";
 import { Id } from "@/convex/_generated/dataModel";
 import { reconcileDailyReminder } from "@/lib/notifications";
 import { getLocalDateString } from "@/convex/streakMath";
+import { getRestoredDatesBefore } from "@/lib/streakRestore";
 
 type TodayReading = FunctionReturnType<typeof api.dailySets.getTodaySet> & {
-  freezesUsed: number;
+  /** Missed days today's first verse restored (stored as `frozenDates`). */
+  restoredDates: string[];
   perfectBonusEarned: boolean;
 };
+
+const NO_DATES: string[] = [];
 
 export function useTodayReading(userId: Id<"users"> | null, timezone = "UTC") {
   const [isInitialized, setIsInitialized] = useState(false);
@@ -78,7 +82,7 @@ export function useTodayReading(userId: Id<"users"> | null, timezone = "UTC") {
           if (!active) return;
           setTodayData({
             ...data,
-            freezesUsed: data.dailySet?.frozenDates?.length ?? 0,
+            restoredDates: data.dailySet?.frozenDates ?? [],
             perfectBonusEarned: false,
           });
           setIsInitialized(true);
@@ -147,7 +151,9 @@ export function useTodayReading(userId: Id<"users"> | null, timezone = "UTC") {
           ...prev,
           readVerseIds: [...prev.readVerseIds, verseToMark._id],
           isComplete: result.isComplete,
-          freezesUsed: streakUpdate?.freezesUsed ?? prev.freezesUsed,
+          restoredDates: streakUpdate?.freezesUsed
+            ? getRestoredDatesBefore(prev.dailySet?.localDate ?? "", streakUpdate.freezesUsed)
+            : prev.restoredDates,
           perfectBonusEarned: streakUpdate?.perfectBonusEarned ?? prev.perfectBonusEarned,
         };
       });
@@ -186,7 +192,7 @@ export function useTodayReading(userId: Id<"users"> | null, timezone = "UTC") {
     currentStreak: streakInfo.currentStreak,
     longestStreak: streakInfo.longestStreak,
     isNewRecord: streakInfo.isNewRecord,
-    freezesUsed: todayData?.freezesUsed ?? 0,
+    restoredDates: todayData?.restoredDates ?? NO_DATES,
     perfectBonusEarned: todayData?.perfectBonusEarned ?? false,
   };
 }
