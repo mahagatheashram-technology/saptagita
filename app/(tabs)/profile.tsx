@@ -10,6 +10,7 @@ import {
   ProfileHeader,
   ReadingCalendar,
   SettingsSection,
+  StreakRestoreCard,
   StreakStatsCard,
 } from "@/components/profile";
 import { api } from "@/convex/_generated/api";
@@ -234,16 +235,26 @@ export default function ProfileScreen() {
           currentStreak={streakStats?.currentStreak ?? 0}
           longestStreak={streakStats?.longestStreak ?? 0}
           perfectDays={perfectDays}
-          readDays={streakStats?.readDays}
-          freezeState={streakStats?.freezeState}
         />
+
+        {streakStats && (
+          <>
+            <View className="h-4" />
+            <StreakRestoreCard
+              restoreState={streakStats.freezeState}
+              readDays={streakStats.readDays}
+              restoredDates={readingHistory?.frozenDates ?? []}
+              timezone={user.timezone}
+            />
+          </>
+        )}
 
         <View className="h-4" />
 
         <ReadingCalendar
           readDates={readingHistory?.readDates ?? []}
           perfectDates={readingHistory?.perfectDates ?? []}
-          frozenDates={readingHistory?.frozenDates ?? []}
+          restoredDates={readingHistory?.frozenDates ?? []}
           timezone={user.timezone}
         />
 

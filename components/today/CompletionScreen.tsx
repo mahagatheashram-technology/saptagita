@@ -14,12 +14,14 @@ import Animated, {
 import { Ionicons } from "@expo/vector-icons";
 import { notify } from "@/lib/haptics";
 import { DharmicSearchBox } from "./DharmicSearchBox";
+import { formatRestoredDates } from "@/lib/streakRestore";
+import { PERFECT_DAYS_PER_FREEZE } from "@/convex/streakMath";
 
 interface CompletionScreenProps {
   currentStreak: number;
   longestStreak: number;
   isNewRecord: boolean;
-  freezesUsed: number;
+  restoredDates: string[];
   perfectBonusEarned: boolean;
 }
 
@@ -27,7 +29,7 @@ export function CompletionScreen({
   currentStreak,
   longestStreak,
   isNewRecord,
-  freezesUsed,
+  restoredDates,
   perfectBonusEarned,
 }: CompletionScreenProps) {
   // Animation values
@@ -143,14 +145,14 @@ export function CompletionScreen({
             </Text>
           </Animated.View>
         )}
-        {freezesUsed > 0 && (
-          <Text className="mt-2 text-xs font-semibold text-sky-800">
-            Streak saved · {freezesUsed} {freezesUsed === 1 ? "freeze" : "freezes"} used
+        {restoredDates.length > 0 && (
+          <Text className="mt-2 text-xs font-semibold text-restore">
+            Welcome back · {formatRestoredDates(restoredDates)} restored
           </Text>
         )}
         {perfectBonusEarned && (
-          <Text className="mt-2 text-sm font-semibold text-sky-800" accessibilityLiveRegion="polite">
-            3 Perfect Days in a row · 1 bonus freeze earned
+          <Text className="mt-2 text-sm font-semibold text-restore" accessibilityLiveRegion="polite">
+            {PERFECT_DAYS_PER_FREEZE} Perfect Days in a row · bonus restore earned
           </Text>
         )}
       </View>

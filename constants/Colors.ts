@@ -48,9 +48,18 @@ export const status = {
   complete: '#16A34A',
   partial: '#FACC15',
   missed: '#CBD5E1',
-  frozen: '#BAE6FD',
-  frozenInk: '#075985',
   today: '#F97316',
+} as const;
+
+// Streak Restore accent: a lighter shade of the brand ink. It sits outside the
+// warm ramp and the reading states above, so a restored day never reads as
+// read, started or missed. Mirrors `restore` in tailwind.config.js.
+export const restore = {
+  solid: '#2C4A7A',
+  strong: '#1A365D',
+  tint: '#EEF2F8',
+  border: '#D3DCEA',
+  icon: '#DCE4F1',
 } as const;
 
 export default Colors;

@@ -1,11 +1,12 @@
 import { View, Text } from "react-native";
-import { sand, status } from "@/constants/Colors";
+import { restore, sand, status } from "@/constants/Colors";
 import { getLocalDateString } from "@/convex/streakMath";
 
 interface ReadingCalendarProps {
   readDates: string[];
   perfectDates: string[];
-  frozenDates: string[];
+  /** Missed days covered by a Streak Restore (`getReadingHistory.frozenDates`). */
+  restoredDates: string[];
   timezone?: string | null;
 }
 
@@ -24,16 +25,18 @@ const WEEKS_SHOWN = 12;
 //   yellow = started (some of today's 7 read)
 //   green  = complete (all 7 read)
 // `StreakStatsCard`'s "Perfect" box mirrors PERFECT_GREEN — keep them in sync.
+// Restored days use the Streak Restore ink: a day the streak kept, but that
+// wasn't read, so it must not look like any reading state.
 const PERFECT_GREEN = status.complete; // #16A34A
 const READ_YELLOW = status.partial; // #FACC15
 const MISSED_GREY = status.missed; // #CBD5E1
-const FROZEN_BLUE = status.frozen;
+const RESTORED_INK = restore.solid;
 const TODAY_RING = status.today; // #F97316
 
 const dayStates = {
   perfect: { backgroundColor: PERFECT_GREEN, color: "#FFFFFF", label: "Perfect Day" },
   read: { backgroundColor: READ_YELLOW, color: "#3D3000", label: "Started" },
-  frozen: { backgroundColor: FROZEN_BLUE, color: status.frozenInk, label: "Frozen" },
+  restored: { backgroundColor: RESTORED_INK, color: "#FFFFFF", label: "Restored" },
   missed: { backgroundColor: MISSED_GREY, color: "#1F2937", label: "Missed" },
   today: { backgroundColor: sand[50], color: "#1F2937", label: "Today" },
   future: { backgroundColor: sand[50], color: "#1F2937", label: "Upcoming" },
@@ -60,14 +63,14 @@ export function getCalendarWindowStart(timezone?: string | null): string {
 export function ReadingCalendar({
   readDates,
   perfectDates,
-  frozenDates,
+  restoredDates,
   timezone,
 }: ReadingCalendarProps) {
   const resolvedTimezone =
     timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const readSet = new Set(readDates);
   const perfectSet = new Set(perfectDates);
-  const frozenSet = new Set(frozenDates);
+  const restoredSet = new Set(restoredDates);
   const todayString = getLocalDateString(resolvedTimezone);
   const startDate = getCalendarStartDate(todayString);
 
@@ -108,7 +111,7 @@ export function ReadingCalendar({
                 day.localDate > todayString ? dayStates.future :
                 perfectSet.has(day.localDate) ? dayStates.perfect :
                 readSet.has(day.localDate) ? dayStates.read :
-                frozenSet.has(day.localDate) ? dayStates.frozen :
+                restoredSet.has(day.localDate) ? dayStates.restored :
                 isToday ? dayStates.today : dayStates.missed;
 
               return (
@@ -142,7 +145,7 @@ export function ReadingCalendar({
       <View className="mt-3 flex-row flex-wrap items-center gap-x-3 gap-y-2">
         <LegendSwatch color={PERFECT_GREEN} label="All 7 read" />
         <LegendSwatch color={READ_YELLOW} label="Started" />
-        <LegendSwatch color={FROZEN_BLUE} label="Frozen" />
+        <LegendSwatch color={RESTORED_INK} label="Restored" />
         <LegendSwatch color={MISSED_GREY} label="Missed" />
         <LegendSwatch color={TODAY_RING} label="Today" outlined />
       </View>

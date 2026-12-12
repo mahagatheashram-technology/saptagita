@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "com.mahagathe.saptagita",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FF6B35"
