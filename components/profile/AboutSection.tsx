@@ -28,6 +28,23 @@ export function AboutSection() {
         <Text className="text-xs text-primary underline">mahagathe.org</Text>
       </Pressable>
 
+      <View className="flex-row items-center">
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => Linking.openURL("https://mahagathe.org/privacy-policy/")}
+          className="p-3"
+        >
+          <Text className="text-sm text-primary underline">Privacy Policy</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => Linking.openURL("https://mahagathe.org/contact-us/")}
+          className="p-3"
+        >
+          <Text className="text-sm text-primary underline">Contact Support</Text>
+        </Pressable>
+      </View>
+
       <Text className="text-[10px] text-textSecondary/50 mt-4">
         Version {APP_VERSION}
       </Text>

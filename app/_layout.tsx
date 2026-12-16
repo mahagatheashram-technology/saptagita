@@ -269,7 +269,7 @@ function AuthStack({ onRetryAuth }: { onRetryAuth: () => void }) {
           </Text>
           <Text className="text-sm text-textSecondary text-center mb-4">
             We couldn't load authentication. Check your connection and retry.
-            If this continues, contact support from the Play Store listing.
+            If this continues, email contact@mahagathe.org for help.
           </Text>
           <Pressable
             onPress={onRetryAuth}
