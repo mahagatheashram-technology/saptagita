@@ -15,7 +15,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.mahagathe.saptagita",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "buildNumber": "3",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
