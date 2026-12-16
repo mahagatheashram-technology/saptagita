@@ -8,6 +8,7 @@ import {
 import { ClerkProvider, useAuth, useUser } from "@clerk/clerk-expo";
 import { tokenCache } from "@clerk/clerk-expo/token-cache";
 import { AccountDeletionGate } from "@/components/auth/AccountDeletionGate";
+import { AppleCredentialWatcher } from "@/components/auth/AppleCredentialWatcher";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { DefaultTheme, ThemeProvider } from "@react-navigation/native";
@@ -127,6 +128,7 @@ function RootLayoutNav({ publishableKey }: { publishableKey: string }) {
               }
             >
               <NotificationEffects />
+              <AppleCredentialWatcher />
               <ThemeProvider value={DefaultTheme}>
                 <AuthStack
                   onRetryAuth={() =>

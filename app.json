@@ -16,10 +16,11 @@
     "ios": {
       "bundleIdentifier": "com.mahagathe.saptagita",
       "supportsTablet": true,
-      "buildNumber": "2",
+      "buildNumber": "3",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.mahagathe.saptagita",
@@ -42,6 +43,7 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      "expo-apple-authentication",
       [
         "expo-av",
         {

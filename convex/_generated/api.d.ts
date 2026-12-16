@@ -9,6 +9,8 @@
  */
 
 import type * as admin from "../admin.js";
+import type * as appleAuth from "../appleAuth.js";
+import type * as appleTokenRevocation from "../appleTokenRevocation.js";
 import type * as auth from "../auth.js";
 import type * as bookmarks from "../bookmarks.js";
 import type * as communities from "../communities.js";
@@ -38,6 +40,8 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
+  appleAuth: typeof appleAuth;
+  appleTokenRevocation: typeof appleTokenRevocation;
   auth: typeof auth;
   bookmarks: typeof bookmarks;
   communities: typeof communities;

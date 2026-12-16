@@ -3,6 +3,7 @@ import { Id } from "@/convex/_generated/dataModel";
 import { useUser } from "@clerk/clerk-expo";
 import { useConvexAuth, useMutation } from "convex/react";
 import { useEffect, useState } from "react";
+import { initialDisplayName } from "@/lib/appleSignIn";
 import { coordinateUserSync } from "@/lib/userSyncCoordinator";
 
 interface ConvexUser {
@@ -30,11 +31,11 @@ export function useCurrentUser(options: UseCurrentUserOptions = {}) {
   const suspendSync = options.suspendSync ?? false;
   const [retryNonce, setRetryNonce] = useState(0);
   const authId = user?.id ?? null;
-  const displayName =
-    user?.fullName ||
-    user?.primaryEmailAddress?.emailAddress ||
-    user?.username ||
-    "Reader";
+  const displayName = initialDisplayName({
+    fullName: user?.fullName,
+    primaryEmail: user?.primaryEmailAddress?.emailAddress,
+    username: user?.username,
+  });
   const avatarUrl = user?.imageUrl || "";
   const metadataTimezone = (user?.publicMetadata as any)?.timezone;
 
