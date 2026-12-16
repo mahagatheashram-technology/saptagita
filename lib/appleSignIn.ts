@@ -27,21 +27,36 @@ export interface ExternalAccountLike {
 function firstClerkError(error: unknown): {
   code?: string;
   message?: string;
+  paramName?: string;
 } {
   if (!error || typeof error !== "object") return {};
   const shaped = error as {
     code?: unknown;
     message?: unknown;
-    errors?: Array<{ code?: unknown; longMessage?: unknown; message?: unknown }>;
+    errors?: Array<{
+      code?: unknown;
+      longMessage?: unknown;
+      message?: unknown;
+      meta?: { paramName?: unknown };
+    }>;
   };
   const first = shaped.errors?.[0];
   const code = first?.code ?? shaped.code;
   const message = first?.longMessage ?? first?.message ?? shaped.message;
+  const paramName = first?.meta?.paramName;
   return {
     code: typeof code === "string" ? code : undefined,
     message: typeof message === "string" ? message : undefined,
+    paramName: typeof paramName === "string" ? paramName : undefined,
   };
 }
+
+const APPLE_UNAVAILABLE: AppleSignInFailure = {
+  kind: "error",
+  title: "Apple sign-in unavailable",
+  message:
+    "Sign in with Apple isn't available right now. Please continue with Google or email, or try again later.",
+};
 
 export function isAppleRequestCancelled(error: unknown): boolean {
   return firstClerkError(error).code === "ERR_REQUEST_CANCELED";
@@ -61,7 +76,19 @@ export function isClerkParamRejection(error: unknown): boolean {
  * closes the Apple sheet has made a choice, so cancellation is silent.
  */
 export function describeAppleSignInError(error: unknown): AppleSignInFailure {
-  const { code, message } = firstClerkError(error);
+  const { code, message, paramName } = firstClerkError(error);
+
+  // Clerk rejects the oauth_token_apple strategy when the Apple connection is
+  // not enabled on the instance. That is configuration, not user error.
+  if (
+    code?.startsWith("form_param") &&
+    (paramName === "strategy" || /\bstrategy\b/.test(message ?? ""))
+  ) {
+    console.warn(
+      "[Apple sign-in] Clerk rejected oauth_token_apple: enable the Apple connection and register the iOS app in this Clerk instance."
+    );
+    return APPLE_UNAVAILABLE;
+  }
 
   switch (code) {
     case "ERR_REQUEST_CANCELED":
@@ -81,12 +108,7 @@ export function describeAppleSignInError(error: unknown): AppleSignInFailure {
     case "oauth_token_invalid":
     case "oauth_token_verification_failed":
     case "strategy_for_user_invalid":
-      return {
-        kind: "error",
-        title: "Apple sign-in unavailable",
-        message:
-          "Sign in with Apple isn't available right now. Please continue with Google or email, or try again later.",
-      };
+      return APPLE_UNAVAILABLE;
     case "not_allowed_access":
     case "sign_up_restricted":
     case "not_allowed_to_sign_up":

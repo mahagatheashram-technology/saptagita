@@ -30,6 +30,17 @@ test("closing the Apple sheet is silent; failures get actionable copy", () => {
   });
   assert.equal(misconfigured.kind, "error");
   assert.doesNotMatch(misconfigured.message, /aud mismatch/);
+  // Seen on device when the Clerk instance has no Apple connection.
+  const disabled = describeAppleSignInError({
+    errors: [{
+      code: "form_param_value_invalid",
+      message: "oauth_token_apple does not match one of the allowed values for parameter strategy",
+      meta: { paramName: "strategy" },
+    }],
+  });
+  assert.equal(disabled.kind, "error");
+  assert.equal(disabled.title, "Apple sign-in unavailable");
+  assert.doesNotMatch(disabled.message, /oauth_token_apple/);
   const fallback = describeAppleSignInError({
     errors: [{ code: "something_new", longMessage: "Clerk said no" }],
   });

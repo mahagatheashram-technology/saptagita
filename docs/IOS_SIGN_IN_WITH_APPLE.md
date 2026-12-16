@@ -28,6 +28,7 @@ Clerk does not see a refresh token in the native flow, because it only receives 
 
 ### 2. Clerk Dashboard (production instance)
 
+0. **Check the result.** `curl -s https://clerk.mahagathe.org/v1/environment | grep -o oauth_apple` must print `oauth_apple`. On 2026-12-16 it did not: production listed only `oauth_google`. A device test then failed with Clerk's error "oauth_token_apple does not match one of the allowed values for parameter strategy". Build 3 now shows "Sign in with Apple isn't available right now" for this case instead of the raw error.
 1. **Native applications** › add iOS: App ID Prefix `24HR249HB4`, Bundle ID `com.mahagathe.saptagita`. If this is missing, Clerk answers `authorization_invalid` (403) and the app shows "Sign in with Apple isn't available right now".
 2. **SSO connections** › **Add connection** › **For all users** › **Apple**: turn on **Enable for sign-up and sign-in**. Production asks for custom credentials. Enter Team ID `24HR249HB4`, the Key ID and `.p8` from step 1.2, and the Services ID from step 1.3 if the form requires it.
 3. **User & authentication**:
