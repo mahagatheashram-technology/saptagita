@@ -23,6 +23,7 @@ async function convexSources() {
 
 test("every public Convex function has a reviewed module and return validator", async () => {
   const allowedPublicModules = new Set([
+    "appleAuth.ts",
     "bookmarks.ts",
     "communities.ts",
     "dailyReaders.ts",

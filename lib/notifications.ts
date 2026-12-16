@@ -225,7 +225,7 @@ async function scheduleDailyReminderInner(
     const id = await Notifications.scheduleNotificationAsync({
       content: {
         title: "Your verses await",
-        body: "Complete today's seven verses to keep your streak alive.",
+        body: "Read one verse to keep your streak going, or finish all seven for a Perfect Day.",
         sound: true,
         badge: 1,
         data: {

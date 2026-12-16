@@ -8,6 +8,7 @@ import {
 import { ClerkProvider, useAuth, useUser } from "@clerk/clerk-expo";
 import { tokenCache } from "@clerk/clerk-expo/token-cache";
 import { AccountDeletionGate } from "@/components/auth/AccountDeletionGate";
+import { AppleCredentialWatcher } from "@/components/auth/AppleCredentialWatcher";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { DefaultTheme, ThemeProvider } from "@react-navigation/native";
@@ -127,6 +128,7 @@ function RootLayoutNav({ publishableKey }: { publishableKey: string }) {
               }
             >
               <NotificationEffects />
+              <AppleCredentialWatcher />
               <ThemeProvider value={DefaultTheme}>
                 <AuthStack
                   onRetryAuth={() =>
@@ -269,7 +271,7 @@ function AuthStack({ onRetryAuth }: { onRetryAuth: () => void }) {
           </Text>
           <Text className="text-sm text-textSecondary text-center mb-4">
             We couldn't load authentication. Check your connection and retry.
-            If this continues, contact support from the Play Store listing.
+            If this continues, email contact@mahagathe.org for help.
           </Text>
           <Pressable
             onPress={onRetryAuth}

@@ -6,6 +6,8 @@ interface StreakStatsCardProps {
   perfectDays: number;
 }
 
+// Restore balance and progress live in StreakRestoreCard, directly below.
+
 // "Perfect" means the same thing as a green day on the Reading Calendar — all
 // 7 verses read. It used to render gold here, which put a gold swatch directly
 // above a legend where yellow means "Started", i.e. the opposite. Gold-for-

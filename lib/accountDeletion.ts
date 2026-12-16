@@ -1,6 +1,7 @@
 export type AccountDeletionPhase =
   | "configuration"
   | "reauthentication"
+  | "apple_revocation"
   | "app_data"
   | "clerk_identity"
   | "sign_out";
@@ -32,6 +33,12 @@ export type AccountDeletionResult =
 export interface AccountDeletionOperations {
   canDeleteClerkIdentity: boolean;
   requiresRecentSignIn?: boolean;
+  /**
+   * Sign in with Apple accounts only. Runs once, before any data is deleted.
+   * Throw to stop deletion (for example when the person cancels the Apple
+   * confirmation); resolve to continue even if revocation was skipped.
+   */
+  revokeSignInWithApple?: () => Promise<unknown>;
   deleteAppData: () => Promise<unknown>;
   deleteClerkIdentity: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -66,6 +73,8 @@ function failureMessage(
       return "Account deletion is not enabled in the authentication service. Your data has not been deleted. Please contact support.";
     case "reauthentication":
       return "For your security, sign out and sign in again before deleting your account. Your data has not been deleted.";
+    case "apple_revocation":
+      return "Account deletion was stopped before anything was deleted. To delete your account, confirm with Apple when asked.";
     case "app_data":
       return "We could not delete your app data. Nothing else was deleted. Check your connection and retry.";
     case "clerk_identity":
@@ -115,6 +124,21 @@ export async function runAccountDeletion(
       cause: new Error("A recent Clerk factor verification is required"),
       requiresSignInAgain: true,
     };
+  }
+
+  if (!checkpoint.appDataDeleted && operations.revokeSignInWithApple) {
+    try {
+      await operations.revokeSignInWithApple();
+    } catch (cause) {
+      return {
+        ok: false,
+        phase: "apple_revocation",
+        checkpoint,
+        message: failureMessage("apple_revocation"),
+        cause,
+        requiresSignInAgain: false,
+      };
+    }
   }
 
   if (!checkpoint.appDataDeleted) {

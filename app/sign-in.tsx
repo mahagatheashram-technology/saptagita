@@ -5,16 +5,24 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { GoogleSignInButton, EmailSignIn } from "@/components/auth";
+import {
+  AppleSignInButton,
+  EmailSignIn,
+  GoogleSignInButton,
+  isAppleSignInPlatform,
+} from "@/components/auth";
 
-type AuthTab = "google" | "email";
+type AuthTab = "social" | "email";
+
+const SOCIAL_TAB_LABEL = isAppleSignInPlatform ? "Apple or Google" : "Google";
 
 export default function SignInScreen() {
-  const [activeTab, setActiveTab] = useState<AuthTab>("google");
+  const [activeTab, setActiveTab] = useState<AuthTab>("social");
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -40,7 +48,11 @@ export default function SignInScreen() {
         behavior="padding"
         keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 24}
       >
-        <View className="flex-1 justify-center px-6">
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 24, paddingVertical: 24 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
 
           {/* Brand mark — same for both tabs */}
           <View className="items-center" style={{ marginBottom: 28, marginTop: -24 }}>
@@ -79,22 +91,26 @@ export default function SignInScreen() {
               style={{ backgroundColor: "#F5EDE4" }}
             >
               <Pressable
-                onPress={() => setActiveTab("google")}
+                onPress={() => setActiveTab("social")}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeTab === "social" }}
                 className="flex-1 rounded-lg py-2.5 items-center"
                 style={{
-                  backgroundColor: activeTab === "google" ? "#FF6B35" : "transparent",
+                  backgroundColor: activeTab === "social" ? "#FF6B35" : "transparent",
                 }}
               >
                 <Text
                   className="text-sm font-semibold"
-                  style={{ color: activeTab === "google" ? "#FFFFFF" : "#A56A4C" }}
+                  style={{ color: activeTab === "social" ? "#FFFFFF" : "#A56A4C" }}
                 >
-                  Google
+                  {SOCIAL_TAB_LABEL}
                 </Text>
               </Pressable>
 
               <Pressable
                 onPress={() => setActiveTab("email")}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeTab === "email" }}
                 className="flex-1 rounded-lg py-2.5 items-center"
                 style={{
                   backgroundColor: activeTab === "email" ? "#FF6B35" : "transparent",
@@ -109,13 +125,26 @@ export default function SignInScreen() {
               </Pressable>
             </View>
 
-            {/* Google tab content */}
-            {activeTab === "google" && <GoogleSignInButton />}
+            {/* Apple (iOS) and Google */}
+            {activeTab === "social" && (
+              <View>
+                {isAppleSignInPlatform && (
+                  <View className="mb-3">
+                    <AppleSignInButton />
+                  </View>
+                )}
+                <GoogleSignInButton />
+                <Text className="text-xs leading-5 text-[#8C7B68] text-center mt-4 px-1">
+                  Returning reader? Use the same option you signed up with to
+                  keep your streak and history.
+                </Text>
+              </View>
+            )}
 
             {/* Email tab content */}
             {activeTab === "email" && <EmailSignIn />}
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

@@ -10,6 +10,7 @@ import {
   SaveSnackbar,
   GestureCoachOverlay,
   CompletionScreen,
+  RestoreWelcomeBanner,
 } from "@/components/today";
 import { useTodayReading } from "@/lib/hooks/useTodayReading";
 import { impact } from "@/lib/haptics";
@@ -58,7 +59,9 @@ export default function TodayScreen() {
     currentStreak,
     longestStreak,
     isNewRecord,
-  } = useTodayReading(userId);
+    restoredDates,
+    perfectBonusEarned,
+  } = useTodayReading(userId, currentUser?.timezone);
 
   const frontier = currentIndex; // first unread verse
   const viewedVerse = verses[viewIndex] ?? null;
@@ -80,17 +83,10 @@ export default function TodayScreen() {
   const quickBookmark = useMutation(api.bookmarks.quickBookmark);
   const markGestureCoachSeen = useMutation(api.users.markTodayGestureCoachSeen);
   const updateScriptPreference = useMutation(api.users.updateScriptPreference);
-  const checkStreak = useMutation(api.streaks.checkAndUpdateStreak);
 
   useEffect(() => {
     clearBadge().catch(console.error);
   }, []);
-
-  useEffect(() => {
-    if (userId) {
-      checkStreak({ userId }).catch(console.error);
-    }
-  }, [userId, checkStreak]);
 
   useEffect(() => {
     if (userId) {
@@ -298,6 +294,8 @@ export default function TodayScreen() {
           currentStreak={currentStreak}
           longestStreak={longestStreak}
           isNewRecord={isNewRecord}
+          restoredDates={restoredDates}
+          perfectBonusEarned={perfectBonusEarned}
         />
       </SafeAreaView>
     );
@@ -326,6 +324,12 @@ export default function TodayScreen() {
         onSeek={seek}
         onScriptChange={handleScriptPreferenceChange}
       />
+
+      {/* Restores apply on the first verse of a return; welcome the reader
+          back only until they move on to the next verse. */}
+      {frontier === 1 && (
+        <RestoreWelcomeBanner restoredDates={restoredDates} streak={currentStreak} />
+      )}
 
       <View
         className="flex-1 px-5"

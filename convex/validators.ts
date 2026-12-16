@@ -48,6 +48,21 @@ export const dailySetValidator = v.object({
   verseIds: v.array(v.id("verses")),
   createdAt: v.number(),
   completedAt: v.union(v.number(), v.null()),
+  frozenDates: v.optional(v.array(v.string())),
+});
+
+export const streakFreezeStateValidator = v.object({
+  balance: v.number(),
+  readingDaysTowardFreeze: v.number(),
+  perfectDaysTowardFreeze: v.number(),
+});
+
+export const streakUpdateValidator = v.object({
+  currentStreak: v.number(),
+  longestStreak: v.number(),
+  isNewRecord: v.boolean(),
+  freezesUsed: v.optional(v.number()),
+  perfectBonusEarned: v.optional(v.boolean()),
 });
 
 export const bookmarkBucketValidator = v.object({

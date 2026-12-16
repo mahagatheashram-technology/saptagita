@@ -1,13 +1,16 @@
 import { mutation, query } from "./_generated/server";
 import type { DatabaseReader } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { requireOwnedUser } from "./auth";
 import {
   dailySetValidator,
+  streakUpdateValidator,
   verseValidator,
 } from "./validators";
+import { getLocalDateString, shiftLocalDate } from "./streakMath";
 import { selectCanonicalDailySet } from "./integrityRules";
 import { incrementDailyReaderCount } from "./dailyReaders";
 import {
@@ -18,22 +21,6 @@ import {
 } from "./verseSequence";
 
 const DAILY_VERSE_COUNT = 7;
-
-const streakUpdateValidator = v.object({
-  currentStreak: v.number(),
-  longestStreak: v.number(),
-  isNewRecord: v.boolean(),
-});
-
-// Helper: Get today's date string in user's timezone with fallback to UTC if invalid
-function getTodayDateString(timezone: string): string {
-  const now = new Date();
-  try {
-    return now.toLocaleDateString("en-CA", { timeZone: timezone }); // Returns YYYY-MM-DD
-  } catch {
-    return now.toLocaleDateString("en-CA", { timeZone: "UTC" });
-  }
-}
 
 async function getSequenceVerses(
   db: DatabaseReader,
@@ -267,7 +254,7 @@ export const getTodaySet = mutation({
       .first();
     if (!userState) throw new Error("User state not found");
 
-    const todayDate = getTodayDateString(user.timezone);
+    const todayDate = getLocalDateString(user.timezone);
     userState = await ensureSequenceInitialized(ctx, args.userId, userState);
     if (!userState) throw new Error("User state not found");
 
@@ -326,11 +313,7 @@ export const getTodaySet = mutation({
   },
 });
 
-type StreakUpdate = {
-  currentStreak: number;
-  longestStreak: number;
-  isNewRecord: boolean;
-};
+type StreakUpdate = Infer<typeof streakUpdateValidator>;
 
 // Mark a verse as read
 export const markVerseRead = mutation({
@@ -358,7 +341,7 @@ export const markVerseRead = mutation({
     completedLocalDate: string | null;
     streakUpdate: StreakUpdate | null;
   }> => {
-    await requireOwnedUser(ctx, args.userId);
+    const user = await requireOwnedUser(ctx, args.userId);
     // Check if all verses in the set are now read
     const dailySet = await ctx.db.get(args.dailySetId);
     if (!dailySet) throw new Error("Daily set not found");
@@ -405,6 +388,10 @@ export const markVerseRead = mutation({
       };
     }
 
+    if (dailySet.localDate !== getLocalDateString(user.timezone)) {
+      throw new ConvexError("DAILY_SET_EXPIRED");
+    }
+
     const expectedVerseId = dailySet.verseIds[sequenceReads.length];
     if (!expectedVerseId) {
       return {
@@ -445,7 +432,7 @@ export const markVerseRead = mutation({
     if (isFirstReadToday) {
       streakUpdate = await ctx.runMutation(
         internal.streaks.updateStreakOnReadInternal,
-        { userId: args.userId, localDate: dailySet.localDate },
+        { userId: args.userId, localDate: dailySet.localDate, dailySetId: dailySet._id },
       );
       await incrementDailyReaderCount(ctx, args.userId, dailySet.localDate);
     }
@@ -455,10 +442,11 @@ export const markVerseRead = mutation({
       await ctx.db.patch(args.dailySetId, {
         completedAt: Date.now(),
       });
-      streakUpdate = await ctx.runMutation(
+      const completionUpdate = await ctx.runMutation(
         internal.streaks.updateStreakOnCompletionInternal,
         { userId: args.userId, localDate: dailySet.localDate }
       );
+      streakUpdate = { ...completionUpdate, ...streakUpdate };
     }
 
     return {
@@ -493,7 +481,7 @@ export const logReread = mutation({
       .first();
     if (!userState) throw new Error("User state not found");
 
-    const todayDate = getTodayDateString(user.timezone);
+    const todayDate = getLocalDateString(user.timezone);
 
     let dailySet = await findDailySetForDate(ctx, args.userId, todayDate);
 
@@ -591,28 +579,17 @@ export const getReadingHistory = query({
   returns: v.object({
     readDates: v.array(v.string()),
     perfectDates: v.array(v.string()),
+    frozenDates: v.array(v.string()),
   }),
   handler: async (ctx, args) => {
     const user = await requireOwnedUser(ctx, args.userId);
 
     const days = args.days ?? 90;
-    const timezone = user.timezone || "UTC";
-    const today = new Date();
-    const targetDates = new Set<string>();
-
-    for (let i = 0; i < days; i++) {
-      const date = new Date(today);
-      date.setDate(today.getDate() - i);
-      const localDate = date.toLocaleDateString("en-CA", { timeZone: timezone });
-      targetDates.add(localDate);
+    if (!Number.isFinite(days) || days <= 0) {
+      return { readDates: [], perfectDates: [], frozenDates: [] };
     }
-
-    const orderedTargetDates = Array.from(targetDates).sort();
-    const firstTargetDate = orderedTargetDates[0];
-    const lastTargetDate = orderedTargetDates[orderedTargetDates.length - 1];
-    if (!firstTargetDate || !lastTargetDate) {
-      return { readDates: [], perfectDates: [] };
-    }
+    const lastTargetDate = getLocalDateString(user.timezone);
+    const firstTargetDate = shiftLocalDate(lastTargetDate, 1 - Math.ceil(days));
 
     const dailySets = await ctx.db
       .query("dailySets")
@@ -631,22 +608,24 @@ export const getReadingHistory = query({
     );
     const readDates = new Set<string>();
     const perfectDates = new Set<string>();
+    const frozenDates = new Set<string>();
 
     dailySets.forEach((dailySet, index) => {
-      if (
-        targetDates.has(dailySet.localDate) &&
-        sequenceReadsBySet[index].length > 0
-      ) {
+      if (sequenceReadsBySet[index].length > 0) {
         readDates.add(dailySet.localDate);
         if (dailySet.completedAt != null) {
           perfectDates.add(dailySet.localDate);
         }
+      }
+      for (const date of dailySet.frozenDates ?? []) {
+        if (date >= firstTargetDate && date <= lastTargetDate) frozenDates.add(date);
       }
     });
 
     return {
       readDates: Array.from(readDates),
       perfectDates: Array.from(perfectDates),
+      frozenDates: [...frozenDates].filter((date) => !readDates.has(date)).sort(),
     };
   },
 });

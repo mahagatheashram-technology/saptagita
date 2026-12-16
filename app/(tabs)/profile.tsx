@@ -1,8 +1,8 @@
 import { SafeAreaView } from "react-native-safe-area-context";
-import { View, Text, Pressable, ScrollView, Alert } from "react-native";
+import { View, Text, Pressable, ScrollView, Alert, Platform } from "react-native";
 import { FoundationFooter } from "@/components/common";
 import { useAuth, useSession } from "@clerk/clerk-expo";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import {
   AboutSection,
@@ -10,6 +10,7 @@ import {
   ProfileHeader,
   ReadingCalendar,
   SettingsSection,
+  StreakRestoreCard,
   StreakStatsCard,
 } from "@/components/profile";
 import { api } from "@/convex/_generated/api";
@@ -19,6 +20,12 @@ import {
   EMPTY_DELETION_CHECKPOINT,
   runAccountDeletion,
 } from "@/lib/accountDeletion";
+import {
+  findAppleExternalAccount,
+  isPrivateRelayEmail,
+  pauseAppleCredentialWatch,
+} from "@/lib/appleSignIn";
+import { requestAppleAuthorizationCode } from "@/lib/appleRevocation";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { clearUserSyncCache } from "@/lib/userSyncCoordinator";
 
@@ -47,6 +54,7 @@ export default function ProfileScreen() {
     !isDeleting && user ? { userId: user._id } : "skip"
   );
   const deleteAccount = useMutation(api.users.deleteAccount);
+  const revokeAppleTokens = useAction(api.appleAuth.revokeSignInWithApple);
   const updateDisplayName = useMutation(api.users.updateDisplayName);
 
   // "Perfect" is an all-time achievement count, deliberately NOT scoped to the
@@ -83,13 +91,40 @@ export default function ProfileScreen() {
   ) => {
     if (!clerkUser) return;
 
+    const appleAccount = findAppleExternalAccount(clerkUser.externalAccounts);
+
     setIsDeleting(true);
+    const resumeAppleCredentialWatch = pauseAppleCredentialWatch();
     const result: AccountDeletionResult = await runAccountDeletion(
       {
         canDeleteClerkIdentity: clerkUser.deleteSelfEnabled,
         requiresRecentSignIn:
           typeof session?.factorVerificationAge?.[0] === "number" &&
           session.factorVerificationAge[0] >= 10,
+        // Apple requires revoking Sign in with Apple tokens on deletion.
+        // Cancelling the Apple sheet stops deletion; any other Apple or
+        // backend problem is logged and deletion continues.
+        revokeSignInWithApple: appleAccount
+          ? async () => {
+              const authorization = await requestAppleAuthorizationCode(
+                appleAccount.providerUserId
+              );
+              if (authorization.status !== "ok") {
+                console.warn("Apple token revocation skipped", authorization);
+                return;
+              }
+              try {
+                const revocation = await revokeAppleTokens({
+                  authorizationCode: authorization.authorizationCode,
+                });
+                if (revocation.status !== "revoked") {
+                  console.warn("Apple token revocation incomplete", revocation);
+                }
+              } catch (revocationError) {
+                console.warn("Apple token revocation failed", revocationError);
+              }
+            }
+          : undefined,
         deleteAppData: async () => {
           const deletion = await deleteAccount({});
           clearUserSyncCache();
@@ -102,7 +137,7 @@ export default function ProfileScreen() {
         },
       },
       checkpoint
-    );
+    ).finally(resumeAppleCredentialWatch);
     setDeletionCheckpoint(result.checkpoint);
     setIsDeleting(false);
 
@@ -144,9 +179,15 @@ export default function ProfileScreen() {
   const handleDeleteAccount = () => {
     if (!user || !clerkUser) return;
 
+    const usesApple = !!findAppleExternalAccount(clerkUser.externalAccounts);
+
     Alert.alert(
       "Delete account?",
-      "This will permanently delete your reading history, streaks, bookmarks, communities, and sign-in identity.",
+      `This will permanently delete your reading history, streaks, bookmarks, communities, and sign-in identity.${
+        usesApple && Platform.OS === "ios"
+          ? "\n\nYou'll be asked to confirm with Apple so Sapta Gita's Sign in with Apple access is removed too."
+          : ""
+      }`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -188,7 +229,11 @@ export default function ProfileScreen() {
     );
   }
 
-  const email = clerkUser?.primaryEmailAddress?.emailAddress || "";
+  const primaryEmail = clerkUser?.primaryEmailAddress?.emailAddress || "";
+  // Apple's Hide My Email relay is a random address; label it instead.
+  const email = isPrivateRelayEmail(primaryEmail)
+    ? "Private email via Apple"
+    : primaryEmail;
 
   const handleUpdateName = async (nextName: string) => {
     if (!user) return;
@@ -236,11 +281,24 @@ export default function ProfileScreen() {
           perfectDays={perfectDays}
         />
 
+        {streakStats && (
+          <>
+            <View className="h-4" />
+            <StreakRestoreCard
+              restoreState={streakStats.freezeState}
+              readDays={streakStats.readDays}
+              restoredDates={readingHistory?.frozenDates ?? []}
+              timezone={user.timezone}
+            />
+          </>
+        )}
+
         <View className="h-4" />
 
         <ReadingCalendar
           readDates={readingHistory?.readDates ?? []}
           perfectDates={readingHistory?.perfectDates ?? []}
+          restoredDates={readingHistory?.frozenDates ?? []}
           timezone={user.timezone}
         />
 

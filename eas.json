@@ -30,9 +30,21 @@
       "env": {
         "EXPO_PUBLIC_CONVEX_URL": "https://quick-tiger-684.convex.cloud"
       }
+    },
+    "testflight": {
+      "extends": "production",
+      "distribution": "store",
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.0",
+        "autoIncrement": "buildNumber"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6848294424"
+      }
+    }
   }
 }

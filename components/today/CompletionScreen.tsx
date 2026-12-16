@@ -14,17 +14,23 @@ import Animated, {
 import { Ionicons } from "@expo/vector-icons";
 import { notify } from "@/lib/haptics";
 import { DharmicSearchBox } from "./DharmicSearchBox";
+import { formatRestoredDates } from "@/lib/streakRestore";
+import { PERFECT_DAYS_PER_FREEZE } from "@/convex/streakMath";
 
 interface CompletionScreenProps {
   currentStreak: number;
   longestStreak: number;
   isNewRecord: boolean;
+  restoredDates: string[];
+  perfectBonusEarned: boolean;
 }
 
 export function CompletionScreen({
   currentStreak,
   longestStreak,
   isNewRecord,
+  restoredDates,
+  perfectBonusEarned,
 }: CompletionScreenProps) {
   // Animation values
   const checkScale = useSharedValue(0);
@@ -108,7 +114,7 @@ export function CompletionScreen({
 
         <Animated.View style={textAnimatedStyle} className="items-center">
           <Text className="text-xl font-bold text-secondary mb-3">
-            Day Complete!
+            Perfect Day!
           </Text>
         </Animated.View>
 
@@ -138,6 +144,16 @@ export function CompletionScreen({
               Longest streak: {longestStreak} days
             </Text>
           </Animated.View>
+        )}
+        {restoredDates.length > 0 && (
+          <Text className="mt-2 text-xs font-semibold text-restore">
+            Welcome back · {formatRestoredDates(restoredDates)} restored
+          </Text>
+        )}
+        {perfectBonusEarned && (
+          <Text className="mt-2 text-sm font-semibold text-restore" accessibilityLiveRegion="polite">
+            {PERFECT_DAYS_PER_FREEZE} Perfect Days in a row · bonus restore earned
+          </Text>
         )}
       </View>
 
