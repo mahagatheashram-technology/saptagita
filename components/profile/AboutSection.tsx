@@ -45,6 +45,24 @@ export function AboutSection() {
         </Pressable>
       </View>
 
+      <View className="self-stretch mt-3 pt-3 border-t border-black/5">
+        <Text className="text-xs font-semibold text-textSecondary text-center mb-1">
+          Sources &amp; credits
+        </Text>
+        <Text className="text-[11px] leading-4 text-textSecondary text-center">
+          English translation by Swami Gambhirananda, from Bhagavad Gita with
+          the Commentary of Sankaracarya (Advaita Ashrama, Kolkata).
+        </Text>
+        <Text className="text-[11px] leading-4 text-textSecondary text-center mt-1">
+          Verse chanting by Swami Brahmananda (Central Chinmaya Mission Trust).
+        </Text>
+        <Text className="text-[11px] leading-4 text-textSecondary text-center mt-1">
+          Text and audio sourced via the Gita Supersite, IIT Kanpur, and the
+          vedicscriptures project. All rights remain with their respective
+          owners.
+        </Text>
+      </View>
+
       <Text className="text-[10px] text-textSecondary/50 mt-4">
         Version {APP_VERSION}
       </Text>
